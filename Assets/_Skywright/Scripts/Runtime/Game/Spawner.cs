@@ -1,0 +1,100 @@
+// 云口：一块块吐碎块（方案第 3 节）。同一时间只有一块“当前块”（云口里 / 悬停 / 手里），
+// 它落下后过 spawnDelay 秒吐下一块；下一块提前缩小悬在旁边当预告。
+// 当前块不在手里时 12 秒倒计时，超时自己掉到塔上（落点在塔顶范围内随机）。
+using UnityEngine;
+
+namespace Skywright
+{
+    [DefaultExecutionOrder(10)]
+    public class Spawner : MonoBehaviour
+    {
+        public Tower tower;
+        public Grabber grabber;
+        public Transform mouth;            // 云口位置（玩家左前方、肩高以下）
+        public Piece current, preview;
+        public int spawned;
+        public bool running;
+        public System.Action<Piece> onAutoDrop, onSpawn;
+        Bag bag; LevelDef level; float delay; System.Random rng;
+        GameTuning G => GameTuning.I;
+
+        public void Begin(LevelDef l, int seed)
+        {
+            Clear();
+            level = l; bag = new Bag(l, seed); rng = new System.Random(seed * 7 + 1);
+            spawned = 0; delay = 0.5f; running = true;
+        }
+
+        public void Clear()
+        {
+            if (current && current.state is PieceState.Waiting or PieceState.Hover or PieceState.Held) Destroy(current.gameObject);
+            if (preview) Destroy(preview.gameObject);
+            current = null; preview = null; running = false;
+        }
+
+        public bool OutOfPieces => level != null && level.pieceLimit > 0 && spawned >= level.pieceLimit;
+
+        void Update()
+        {
+            if (!running || !tower) return;
+            // 当前块已经交给塔（落下 / 掉了 / 被删）：准备下一块
+            if (current && current.state is not (PieceState.Waiting or PieceState.Hover or PieceState.Held)) current = null;
+            if (!current)
+            {
+                if (OutOfPieces) { if (preview) { Destroy(preview.gameObject); preview = null; } return; }
+                delay -= Time.deltaTime;
+                if (delay <= 0) { Spawn(); delay = G.spawnDelay; }
+            }
+            else if (current.state != PieceState.Held)
+            {
+                current.timer -= Time.deltaTime;
+                if (current.state == PieceState.Waiting) Bob(current, mouth.position, 1f);
+                if (current.timer <= 0) AutoDrop(current);
+            }
+            if (preview) Bob(preview, mouth.position + mouth.right * -0.11f + Vector3.up * 0.02f, 0.55f);
+        }
+
+        void Bob(Piece p, Vector3 center, float scale)
+        {
+            p.transform.localScale = Vector3.one * scale;
+            var off = p.transform.rotation * (p.def.size * (Grid.U * 0.5f * scale));
+            p.transform.position = center - off + Vector3.up * (Mathf.Sin(Time.time * 1.7f + p.serial) * 0.004f);
+        }
+
+        void Spawn()
+        {
+            if (preview) { current = preview; preview = null; }
+            else { var (s, m) = bag.Next(); current = Piece.Create(s, m, transform); current.transform.rotation = tower.Frame; }
+            current.transform.localScale = Vector3.one;
+            current.timer = G.hoverTime;
+            current.SetFree(PieceState.Waiting);
+            spawned++;
+            if (!(level.pieceLimit > 0 && spawned >= level.pieceLimit))
+            {
+                var (s2, m2) = bag.Next();
+                preview = Piece.Create(s2, m2, transform);
+                preview.transform.rotation = tower.Frame;
+                foreach (var c in preview.GetComponentsInChildren<Collider>()) c.enabled = false;   // 预告块捏不到
+            }
+            if (preview == null) { }
+            foreach (var c in current.GetComponentsInChildren<Collider>()) c.enabled = true;
+            onSpawn?.Invoke(current);
+        }
+
+        /// <summary>超时：落到塔顶范围内随机一点（朝向吸到格子）</summary>
+        public void AutoDrop(Piece p)
+        {
+            if (grabber && grabber.IsHeld(p)) return;
+            float a = (float)rng.NextDouble() * Mathf.PI * 2, r = (float)rng.NextDouble() * 0.05f;
+            var top = tower.Center + new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r);
+            p.transform.localScale = Vector3.one;
+            p.transform.rotation = Grabber.SnapRot(p.transform.rotation, tower.Frame, out _);
+            var c = p.Center - p.transform.position;
+            p.transform.position = new Vector3(top.x, tower.TopY + 0.10f, top.z) - new Vector3(c.x, 0, c.z);
+            p.rb.position = p.transform.position; p.rb.rotation = p.transform.rotation;
+            tower.Add(p);
+            p.Drop();
+            onAutoDrop?.Invoke(p);
+        }
+    }
+}

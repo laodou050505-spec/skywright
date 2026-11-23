@@ -1,0 +1,237 @@
+// 总流程（白模阶段）：摆房间 → 建井口和塔 → 开一关 → 判输赢 → 爆发破顶。
+// 编辑器里自动搭一个占位房间（地板 / 墙 / 天花板 / 桌子），只在编辑器里有；头显上是透视看到的真实房间。
+using UnityEngine;
+using UnityEngine.XR;
+
+namespace Skywright
+{
+    public enum GameState { Playing, Holding, Burst, Won, Lost }
+
+    [DefaultExecutionOrder(30)]
+    public class SkyGame : MonoBehaviour
+    {
+        public HandInput input;
+        public Grabber grabber;
+        public Tower tower;
+        public Spawner spawner;
+        public Camera head;
+
+        [Header("房间（读不到扫描时的默认值）")]
+        public float tableTop = 0.75f;
+        public Vector2 tableSize = new(1.2f, 0.8f);
+        public float ceiling = 2.4f;
+        public Vector3 wellCenter = new(0, 0, 0);
+        public Vector3 standPoint = new(0, 0, -0.5f);
+        public float simHeadHeight = 1.62f;
+
+        public int levelIndex;
+        public int seed = 1;
+        public GameState state;
+        public float hold;
+        public LevelDef Level { get; private set; }
+        public float Progress => Level == null ? 0 : tower.Height / Level.targetHeight;
+        public int LivesLeft => Mathf.Max(0, G.lives - tower.fallenCount);
+        public System.Action<GameState> onState;
+
+        Transform ruler, slider, targetMark, roomRoot;
+        readonly Transform[] lamps = new Transform[3];
+        GameTuning G => GameTuning.I;
+
+        void Start()
+        {
+            if (HandInput.Sim)
+            {
+                var tpd = head.GetComponent<UnityEngine.InputSystem.XR.TrackedPoseDriver>();
+                if (tpd) tpd.enabled = false;
+                head.transform.SetPositionAndRotation(standPoint + Vector3.up * simHeadHeight, Quaternion.LookRotation(new Vector3(0, -0.9f, 1f)));
+                BuildEditorRoom();
+            }
+            BuildRoomColliders();
+            var toWell = wellCenter - head.transform.position; toWell.y = 0;
+            var facing = Quaternion.LookRotation(toWell.sqrMagnitude > 1e-4f ? toWell.normalized : Vector3.forward, Vector3.up);
+            tower.Build(new Vector3(wellCenter.x, tableTop, wellCenter.z), facing, tableTop, TopTarget());
+            PlaceMouth(facing);
+            BuildRuler(facing);
+            tower.onFallen += _ => UpdateLamps();
+            StartLevel(levelIndex);
+        }
+
+        public float TopTarget()
+        {
+            float h = head ? head.transform.position.y : simHeadHeight;
+            return Mathf.Clamp(h * G.chestRatio, tableTop + 0.30f, tableTop + 0.60f);
+        }
+
+        void PlaceMouth(Quaternion facing)
+        {
+            if (!spawner.mouth) { spawner.mouth = new GameObject("CloudMouth").transform; spawner.mouth.SetParent(transform, false); }
+            var left = facing * Vector3.left; var toPlayer = facing * Vector3.back;
+            spawner.mouth.SetPositionAndRotation(new Vector3(wellCenter.x, 0, wellCenter.z) + left * 0.30f + toPlayer * 0.12f + Vector3.up * (TopTarget() + 0.08f), facing);
+        }
+
+        public void StartLevel(int i)
+        {
+            StopAllCoroutines();
+            levelIndex = Mathf.Clamp(i, 0, Levels.All.Count - 1);
+            Level = Levels.Get(levelIndex);
+            tower.EndBurst();
+            tower.topTarget = TopTarget();
+            tower.ResetTower();
+            spawner.Begin(Level, seed + levelIndex * 101);
+            hold = 0; SetState(GameState.Playing);
+            UpdateLamps();
+        }
+
+        void SetState(GameState s) { if (state == s) return; state = s; onState?.Invoke(s); }
+
+        void Update()
+        {
+            UpdateRuler();
+            if (state is GameState.Playing or GameState.Holding)
+            {
+                if (LivesLeft <= 0) { Lose(); return; }
+                bool reached = Progress >= 1f;
+                bool calm = reached && TowerCalm();
+                if (calm) { hold += Time.deltaTime; SetState(GameState.Holding); }
+                else { hold = 0; SetState(GameState.Playing); }
+                if (hold >= G.holdSeconds) StartCoroutine(Win());
+                else if (spawner.OutOfPieces && !spawner.current && !reached && tower.Settled) Lose();
+            }
+        }
+
+        bool TowerCalm()
+        {
+            foreach (var p in tower.pieces)
+            {
+                if (!p || p.state == PieceState.Frozen) continue;
+                if (p.state is PieceState.Falling or PieceState.Loose) return false;
+                if (p.rb && p.rb.linearVelocity.magnitude > G.holdMaxSpeed) return false;
+            }
+            return true;
+        }
+
+        System.Collections.IEnumerator Win()
+        {
+            SetState(GameState.Burst);
+            spawner.Clear();
+            yield return tower.Burst(ceiling);
+            SetState(GameState.Won);
+        }
+
+        void Lose() { spawner.Clear(); SetState(GameState.Lost); }
+
+        // ── 占位房间（只在编辑器里）和桌面 / 地面碰撞体（真机也要：掉下去的块要砸在上面）──
+        void BuildRoomColliders()
+        {
+            var t = new GameObject("TableCollider"); t.layer = Layers.Table; t.transform.SetParent(transform, false);
+            var bc = t.AddComponent<BoxCollider>();
+            bc.center = new Vector3(wellCenter.x, tableTop - 0.02f, wellCenter.z); bc.size = new Vector3(tableSize.x, 0.04f, tableSize.y);
+            var f = new GameObject("FloorCollider"); f.layer = Layers.Table; f.transform.SetParent(transform, false);
+            var fc = f.AddComponent<BoxCollider>(); fc.center = new Vector3(0, -0.05f, 0); fc.size = new Vector3(8, 0.1f, 8);
+        }
+
+        void BuildEditorRoom()
+        {
+            roomRoot = new GameObject("EditorRoom (only in editor)").transform;
+            roomRoot.SetParent(transform, false);
+            var wall = new Color(0.86f, 0.85f, 0.82f); var wood = new Color(0.62f, 0.47f, 0.33f);
+            void Box(string n, Vector3 c, Vector3 s, Color col)
+            {
+                var g = GameObject.CreatePrimitive(PrimitiveType.Cube); g.name = n; Destroy(g.GetComponent<Collider>());
+                g.transform.SetParent(roomRoot, false); g.transform.localPosition = c; g.transform.localScale = s;
+                var m = new Material(Shader.Find("Universal Render Pipeline/Lit")); m.SetColor("_BaseColor", col); m.SetFloat("_Smoothness", 0.1f);
+                g.GetComponent<Renderer>().sharedMaterial = m;
+            }
+            Box("Floor", new Vector3(0, -0.01f, 0.5f), new Vector3(5, 0.02f, 5), new Color(0.55f, 0.50f, 0.45f));
+            Box("Ceiling", new Vector3(0, ceiling + 0.01f, 0.5f), new Vector3(5, 0.02f, 5), wall);
+            Box("WallBack", new Vector3(0, ceiling / 2, 2.5f), new Vector3(5, ceiling, 0.02f), wall);
+            Box("WallLeft", new Vector3(-2.5f, ceiling / 2, 0.5f), new Vector3(0.02f, ceiling, 5), wall * 0.95f);
+            Box("WallRight", new Vector3(2.5f, ceiling / 2, 0.5f), new Vector3(0.02f, ceiling, 5), wall * 0.95f);
+            // 桌面中间留出井口（四块拼）
+            float r = G.wellRadius + 0.02f, hx = tableSize.x / 2, hz = tableSize.y / 2, y = tableTop - 0.015f;
+            Box("TableL", new Vector3(wellCenter.x - (hx + r) / 2, y, wellCenter.z), new Vector3(hx - r, 0.03f, tableSize.y), wood);
+            Box("TableR", new Vector3(wellCenter.x + (hx + r) / 2, y, wellCenter.z), new Vector3(hx - r, 0.03f, tableSize.y), wood);
+            Box("TableF", new Vector3(wellCenter.x, y, wellCenter.z - (hz + r) / 2), new Vector3(2 * r, 0.03f, hz - r), wood);
+            Box("TableB", new Vector3(wellCenter.x, y, wellCenter.z + (hz + r) / 2), new Vector3(2 * r, 0.03f, hz - r), wood);
+            foreach (var (lx, lz) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+                Box("Leg", new Vector3(wellCenter.x + lx * (hx - 0.05f), (tableTop - 0.03f) / 2, wellCenter.z + lz * (hz - 0.05f)), new Vector3(0.05f, tableTop - 0.03f, 0.05f), wood * 0.8f);
+            // 井口（白模）：石圈 + 井壁
+            var ring = new MeshKit();
+            for (int i = 0; i < 48; i++)
+            {
+                float a0 = Mathf.PI * 2 * i / 48, a1 = Mathf.PI * 2 * (i + 1) / 48;
+                Vector3 D(float a) => new(Mathf.Cos(a), 0, Mathf.Sin(a));
+                float ri = G.wellRadius, ro = G.wellRadius + 0.045f, h = Tower.RimHeight;
+                ring.Quad(D(a0) * ri + Vector3.up * h, D(a1) * ri + Vector3.up * h, D(a1) * ro + Vector3.up * h, D(a0) * ro + Vector3.up * h, Vector3.up);
+                ring.Quad(D(a0) * ro, D(a1) * ro, D(a1) * ro + Vector3.up * h, D(a0) * ro + Vector3.up * h, D((a0 + a1) / 2));
+                ring.Quad(D(a0) * ri + Vector3.down * 2.5f, D(a1) * ri + Vector3.down * 2.5f, D(a1) * ri + Vector3.up * h, D(a0) * ri + Vector3.up * h, -D((a0 + a1) / 2));
+            }
+            var rg = new GameObject("WellRing"); rg.transform.SetParent(roomRoot, false); rg.transform.position = new Vector3(wellCenter.x, tableTop, wellCenter.z);
+            rg.AddComponent<MeshFilter>().sharedMesh = ring.ToMesh("SW_WellRing");
+            var rm = new Material(Shader.Find("Universal Render Pipeline/Lit")); rm.SetColor("_BaseColor", new Color(0.78f, 0.74f, 0.66f));
+            rg.AddComponent<MeshRenderer>().sharedMaterial = rm;
+        }
+
+        void BuildRuler(Quaternion facing)
+        {
+            var root = new GameObject("Ruler").transform; root.SetParent(transform, false);
+            var right = facing * Vector3.right; var toPlayer = facing * Vector3.back;
+            root.position = new Vector3(wellCenter.x, tableTop, wellCenter.z) + right * 0.30f + toPlayer * 0.04f;
+            var brass = new Material(Shader.Find("Universal Render Pipeline/Lit")); brass.SetColor("_BaseColor", PieceMats.Defs[Mat.Brass].color); brass.SetFloat("_Metallic", 0.8f); brass.SetFloat("_Smoothness", 0.5f);
+            GameObject Prim(PrimitiveType t, string n, Vector3 lp, Vector3 s, Material m)
+            {
+                var g = GameObject.CreatePrimitive(t); g.name = n; Destroy(g.GetComponent<Collider>());
+                g.transform.SetParent(root, false); g.transform.localPosition = lp; g.transform.localScale = s; g.GetComponent<Renderer>().sharedMaterial = m; return g;
+            }
+            float len = ceiling - tableTop;
+            ruler = Prim(PrimitiveType.Cylinder, "Rod", new Vector3(0, len / 2, 0), new Vector3(0.008f, len / 2, 0.008f), brass).transform;
+            slider = Prim(PrimitiveType.Cube, "Slider", Vector3.zero, new Vector3(0.03f, 0.012f, 0.03f), brass).transform;
+            targetMark = Prim(PrimitiveType.Cube, "Target", new Vector3(0, len - 0.01f, 0), new Vector3(0.05f, 0.006f, 0.05f), brass).transform;
+            var stone = PieceMats.Look(Mat.Stone);
+            Prim(PrimitiveType.Cylinder, "Pillar", new Vector3(0.07f, 0.09f, 0), new Vector3(0.05f, 0.09f, 0.05f), stone);
+            for (int i = 0; i < 3; i++)
+            {
+                var lm = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                lamps[i] = Prim(PrimitiveType.Sphere, "Lamp" + i, new Vector3(0.07f, 0.20f + i * 0.0f, -0.03f + i * 0.03f), Vector3.one * 0.016f, lm).transform;
+            }
+        }
+
+        void UpdateRuler()
+        {
+            if (!slider) return;
+            float len = ceiling - tableTop;
+            float k = Mathf.Clamp01(Progress);
+            slider.localPosition = new Vector3(0, Mathf.Lerp(slider.localPosition.y, len * k, 1f - Mathf.Exp(-Time.deltaTime / 0.15f)), 0);
+        }
+
+        void UpdateLamps()
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                if (!lamps[i]) continue;
+                bool on = i < LivesLeft;
+                var m = lamps[i].GetComponent<Renderer>().sharedMaterial;
+                m.SetColor("_BaseColor", on ? new Color(1f, 0.78f, 0.35f) : new Color(0.2f, 0.18f, 0.16f));
+                if (on) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", new Color(1f, 0.6f, 0.2f) * 1.5f); }
+                else m.SetColor("_EmissionColor", Color.black);
+            }
+        }
+
+        void OnGUI()
+        {
+            if (!Application.isEditor) return;
+            var lv = Level;
+            GUI.Label(new Rect(12, 10, 900, 22), $"第 {levelIndex + 1} 关 {lv?.zh}  状态 {state}  进度 {Progress * 100:0}%  稳住 {hold:0.0}s  命 {LivesLeft}  已出 {spawner.spawned} 块  塔高 {tower.Height * 100:0.0}cm / {lv?.targetHeight * 100:0}cm  下沉 {tower.sunk * 100:0.0}cm");
+            if (spawner.current) GUI.Label(new Rect(12, 30, 600, 22), $"当前块 {spawner.current.def.zh}·{PieceMats.Defs[spawner.current.mat].zh}  {spawner.current.state}  剩 {spawner.current.timer:0.0}s");
+            GUI.Label(new Rect(12, 50, 900, 22), "鼠标=手  左键=捏  Q/E R/F Z/C=转手  滚轮=远近  Tab=换手  右键拖=转头  F5=重开  F6=下一关");
+        }
+
+        void LateUpdate()
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb == null) return;
+            if (kb.f5Key.wasPressedThisFrame) StartLevel(levelIndex);
+            if (kb.f6Key.wasPressedThisFrame) StartLevel(levelIndex + 1);
+        }
+    }
+}
