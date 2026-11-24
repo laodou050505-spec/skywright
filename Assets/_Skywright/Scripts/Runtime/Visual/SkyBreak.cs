@@ -22,7 +22,8 @@ namespace Skywright
         float open, warn, heat, shaftK, shockT = -1, cloudSpin;
         bool broken;
         Material groundCrackMat, chunkPlaster, chunkMarble, columnMat;
-        Transform column; ParticleSystem groundDust;
+        Transform column, capRoot; ParticleSystem groundDust;
+        const float CapScale = 4.5f, CapFold = 2.3f;   // 柱头放大倍数；穿过井口时的收拢宽度倍数
         float groundHeat;
         readonly System.Collections.Generic.List<Rigidbody> chunks = new();
         GameState last; int lastLevel = -1;
@@ -61,16 +62,16 @@ namespace Skywright
             shock = sq.transform; shock.SetParent(transform, false); shock.position = new Vector3(g.wellCenter.x, g.tableTop + 0.004f, g.wellCenter.z); shock.rotation = Quaternion.Euler(90, 0, 0);
             sq.GetComponent<Renderer>().sharedMaterial = shockMat; sq.SetActive(false);
             // 天花板下的云团
-            var cmat = A.Glow(A.cloudAtlas ? A.cloudAtlas : A.clouds[0], new Color(1f, 0.97f, 0.93f, 0.75f), 0.08f); cmat.SetFloat("_Fade", 0.45f);   // 离眼睛近的云淡出，不糊成光斑
-            clouds = Scenery.MakeParticles("CeilingClouds", root, cmat, 45);
+            var cmat = A.Glow(A.dustAtlas ? A.dustAtlas : A.clouds[0], new Color(1.05f, 1.02f, 0.97f, 0.42f), 0.12f);   // 写实烟雾团（照片质感）比画出来的云更像真的云气 cmat.SetFloat("_Fade", 0.5f);   // 低透明度：很多片叠成一层云气，看不出单片轮廓   // 离眼睛近的云淡出，不糊成光斑
+            clouds = Scenery.MakeParticles("CeilingClouds", root, cmat, 70);
             clouds.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard;   // 正对视线：一团团浮在天花板下（平铺会像墙纸贴纸）
-            if (A.cloudAtlas) Scenery.CloudSheet(clouds, 4, 0, 11);   // 积云 + 卷云 + 塔状积云混着来   // 平铺在天花板下：从下往上看是一层云海
-            clouds.transform.localPosition = new Vector3(0, -0.24f, 0);
-            var cm = clouds.main; cm.startLifetime = new ParticleSystem.MinMaxCurve(9f, 14f); cm.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.34f);
+            if (A.dustAtlas) Scenery.CloudSheet(clouds, 2, 2, 3);   // 圆团 / 低铺两种；画出来的积云 / 卷云悬在真实房间里像剪纸、像笔刷   // 平铺在天花板下：从下往上看是一层云海
+            clouds.transform.localPosition = new Vector3(0, -0.16f, 0);
+            var cm = clouds.main; cm.startLifetime = new ParticleSystem.MinMaxCurve(9f, 14f); cm.startSize = new ParticleSystem.MinMaxCurve(0.45f, 0.9f);
             cm.startSpeed = new ParticleSystem.MinMaxCurve(0.004f, 0.012f); cm.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2);
             cm.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 1f, 1f), new Color(1f, 0.9f, 0.78f));
             var ce = clouds.emission; ce.rateOverTime = 0;
-            var cs = clouds.shape; cs.shapeType = ParticleSystemShapeType.Circle; cs.radius = 0.9f; cs.radiusThickness = 0.45f; cs.rotation = new Vector3(-90, 0, 0);
+            var cs = clouds.shape; cs.shapeType = ParticleSystemShapeType.Circle; cs.radius = 0.85f; cs.radiusThickness = 0.8f; cs.rotation = new Vector3(-90, 0, 0);
             var cr = clouds.rotationOverLifetime; cr.enabled = true; cr.z = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
             var cv = clouds.velocityOverLifetime; cv.enabled = true; cv.space = ParticleSystemSimulationSpace.Local; cv.orbitalY = 0f; cv.radial = 0f;
             Scenery.FadeInOut(clouds, 0.25f);
@@ -129,21 +130,37 @@ namespace Skywright
                 column = new GameObject("RisingColumn").transform; column.SetParent(baseT, false);
                 // 一节节凹槽大理石鼓石叠成的巨柱（古希腊柱子的真实做法）：接缝处收进 4 mm，每节石色略有差别；顶上一道金色柱颈环
                 var sc = Scenery.I; var mpb = new MaterialPropertyBlock();
+                // 柱头：放大的爱奥尼克柱头（碎块美术里的 Capital，放大 4.5 倍 ≈ 45 cm 见方）托住整座塔。
+                // 展开后比井口宽，所以先收拢着（横向 2.3 倍，对角线 < 井口内径）穿过石圈，离开石圈后涡卷再舒展开（Update 里做）。
+                var art = PieceArt.I; float capH = 0f;
+                if (art && art.Has(Shape.Capital))
+                {
+                    capH = PieceShapes.Get(Shape.Capital).size.y * Grid.U * CapScale;
+                    capRoot = new GameObject("Capital").transform; capRoot.SetParent(column, false);
+                    capRoot.localPosition = new Vector3(0, -0.04f - capH, 0);
+                    var cg = new GameObject("mesh"); cg.transform.SetParent(capRoot, false);
+                    var csz = PieceShapes.Get(Shape.Capital).size * Grid.U;
+                    cg.transform.localPosition = new Vector3(-csz.x / 2, 0, -csz.z / 2);
+                    cg.AddComponent<MeshFilter>().sharedMesh = art.meshes[(int)Shape.Capital];
+                    cg.AddComponent<MeshRenderer>().sharedMaterial = art.materials[(int)Shape.Capital];
+                    capRoot.localScale = new Vector3(CapFold, CapScale, CapFold);
+                }
+                float top0 = -0.04f - capH;
                 float y = 0; int idx = 0;
                 while (y < L)
                 {
                     float h = Mathf.Min(L - y, Random.Range(0.15f, 0.21f));
                     var d = new GameObject("drum" + idx); d.transform.SetParent(column, false);
-                    d.AddComponent<MeshFilter>().sharedMesh = ColumnMesh(R, -0.04f - y - 0.0015f, -0.04f - y - h + 0.0015f, 24, 0.007f, Random.value * 10f);
+                    d.AddComponent<MeshFilter>().sharedMesh = ColumnMesh(R, top0 - y - 0.0015f, top0 - y - h + 0.0015f, 24, 0.007f, Random.value * 10f);
                     var dr = d.AddComponent<MeshRenderer>(); dr.sharedMaterial = columnMat;
                     float tv = Random.Range(0.94f, 1.03f); mpb.SetColor("_BaseColor", new Color(0.92f * tv, 0.89f * tv, 0.83f * tv * Random.Range(0.97f, 1.02f))); dr.SetPropertyBlock(mpb);
                     var j = new GameObject("joint"); j.transform.SetParent(column, false);   // 接缝：比柱身细一圈、偏暗
-                    j.AddComponent<MeshFilter>().sharedMesh = ColumnMesh(R - 0.006f, -0.04f - y - h + 0.0016f, -0.04f - y - h - 0.0016f, 0, 0, 0);
+                    j.AddComponent<MeshFilter>().sharedMesh = ColumnMesh(R - 0.006f, top0 - y - h + 0.0016f, top0 - y - h - 0.0016f, 0, 0, 0);
                     var jr = j.AddComponent<MeshRenderer>(); jr.sharedMaterial = columnMat; mpb.SetColor("_BaseColor", new Color(0.45f, 0.42f, 0.38f)); jr.SetPropertyBlock(mpb);
                     y += h; idx++;
                 }
                 var neck = new GameObject("neck"); neck.transform.SetParent(column, false);
-                neck.AddComponent<MeshFilter>().sharedMesh = ColumnMesh(R + 0.002f, -0.041f, -0.052f, 0, 0, 0);
+                neck.AddComponent<MeshFilter>().sharedMesh = ColumnMesh(R + 0.002f, top0 - 0.001f, top0 - 0.012f, 0, 0, 0);
                 neck.AddComponent<MeshRenderer>().sharedMaterial = sc ? sc.gold : columnMat;
             }
             groundHeat = 1f; groundCrackMat.SetFloat("_Open", 1f);
@@ -286,9 +303,17 @@ namespace Skywright
                 }
                 last = st;
             }
+            // 柱头舒展：底面离开石圈顶后的 12 cm 内，横向从收拢宽度展开到原样（涡卷向两侧张开）
+            if (capRoot)
+            {
+                float clear = capRoot.position.y - (game.tableTop + 0.03f);
+                float k = Mathf.SmoothStep(0, 1, Mathf.Clamp01(clear / 0.12f));
+                float sx = Mathf.Lerp(CapFold, CapScale, k);
+                capRoot.localScale = new Vector3(sx, CapScale, sx);
+            }
             // 云团：按进度聚拢；稳住时加速旋转、变亮；破顶时吹散
             float prog = Mathf.Clamp01(game.Progress);
-            var ce = clouds.emission; ce.rateOverTime = broken ? 0 : (st == GameState.Holding ? 3.5f : 0.6f + 2.2f * prog);
+            var ce = clouds.emission; ce.rateOverTime = broken ? 0 : (st == GameState.Holding ? 6f : 1f + 4f * prog);
             cloudSpin = Mathf.MoveTowards(cloudSpin, st == GameState.Holding ? 0.35f : (st == GameState.Burst ? 0.6f : 0.05f), dt * 0.3f);
             var cv = clouds.velocityOverLifetime; cv.orbitalY = cloudSpin; cv.radial = broken ? 0.5f : 0f;
             // 预警：稳住期间天花板金圈 + 裂纹生长

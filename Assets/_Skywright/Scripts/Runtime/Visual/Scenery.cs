@@ -27,6 +27,7 @@ namespace Skywright
         int lives = 3;
         float runeGlow = 0.5f, hideTimer;
         public Transform slider, targetMark;
+        Transform[] starQuads; Material starLit, starDim;
 
         public static Scenery I { get; private set; }
 
@@ -217,16 +218,18 @@ namespace Skywright
             }
             if (art && art.Has(Shape.Column)) { Piece(Shape.Column, Vector3.zero); Piece(Shape.Capital, new Vector3(0, 3 * U, 0)); }
             float baseY = 4 * U, len = game.ceiling - game.tableTop - baseY;
-            var rod = GameObject.CreatePrimitive(PrimitiveType.Cylinder); Destroy(rod.GetComponent<Collider>()); rod.name = "Staff";
-            rod.transform.SetParent(r, false); rod.transform.localPosition = new Vector3(0, baseY + len / 2, 0); rod.transform.localScale = new Vector3(0.005f, len / 2, 0.005f);
-            rod.GetComponent<Renderer>().sharedMaterial = gold;
-            // 刻度：每 10 cm 一道细金环
-            for (float y = 0.1f; y < len; y += 0.1f)
+            // 标尺不用实心杆（一根通天的细棍很难看）：柱座上方悬一串金色星点，每 10 cm 一颗，一直排到天花板。
+            // 塔长到的高度以下的星点亮起，以上的暗着；月桂滑环套在星串上跟着进度升降；最顶上一颗大星 = 目标。
+            starLit = A.Glow(A.spark, new Color(2.6f, 1.8f, 0.8f, 1f), 1f); starDim = A.Glow(A.spark, new Color(0.9f, 0.75f, 0.5f, 0.35f), 0.6f);
+            var stars = new System.Collections.Generic.List<Transform>();
+            for (float y = 0.1f; y < len - 0.05f; y += 0.1f)
             {
-                var tk = GameObject.CreatePrimitive(PrimitiveType.Cylinder); Destroy(tk.GetComponent<Collider>()); tk.name = "Tick";
-                tk.transform.SetParent(r, false); tk.transform.localPosition = new Vector3(0, baseY + y, 0); tk.transform.localScale = new Vector3(0.0075f, 0.0008f, 0.0075f);
-                tk.GetComponent<Renderer>().sharedMaterial = gold;
+                var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(q.GetComponent<Collider>()); q.name = "Star";
+                q.transform.SetParent(r, false); q.transform.localPosition = new Vector3(0, baseY + y, 0);
+                q.GetComponent<Renderer>().sharedMaterial = starDim; q.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                stars.Add(q.transform);
             }
+            starQuads = stars.ToArray();
             Transform Wreath(string n, float scale, float y)
             {
                 var t = new GameObject(n).transform; t.SetParent(r, false); t.localPosition = new Vector3(0, y, 0); t.localScale = Vector3.one * scale;
@@ -235,7 +238,7 @@ namespace Skywright
                 return t;
             }
             slider = Wreath("SliderWreath", 0.3f, baseY);
-            targetMark = Wreath("TargetWreath", 0.45f, baseY + len - 0.02f);
+            targetMark = new GameObject("TargetStar").transform; targetMark.SetParent(r, false); targetMark.localPosition = new Vector3(0, baseY + len - 0.04f, 0);
             var star = Particles("TargetStar", targetMark, A.Glow(A.spark, new Color(3f, 2.2f, 1f, 1f), 1f), 3);
             var stm = star.main; stm.startLifetime = 2f; stm.startSize = 0.06f; stm.startSpeed = 0; var ste = star.emission; ste.rateOverTime = 1.5f;
             var sts = star.shape; sts.enabled = false; FadeInOut(star); star.Play();
@@ -303,6 +306,19 @@ namespace Skywright
             if (beam) beam.SetColor("_Color", new Color(1.6f, 1.05f, 0.45f, 1f) * (0.25f + 0.2f * runeGlow + 0.05f * Mathf.Sin(Time.time * 1.3f)));
             if (bottomMist) bottomMist.SetColor("_Color", new Color(1.6f, 1.05f, 0.45f, 1f) * (0.8f + 0.3f * runeGlow));
             for (int i = 0; i < mistDiscs.Length; i++) if (mistDiscs[i]) mistDiscs[i].Rotate(0, 0, dt * (i % 2 == 0 ? 6f : -4f), Space.Self);
+            if (starQuads != null && slider)
+            {
+                var cam = Camera.main ? Camera.main.transform.position : Vector3.zero;
+                float sy = slider.position.y;
+                for (int i = 0; i < starQuads.Length; i++)
+                {
+                    var q = starQuads[i]; bool lit = q.position.y <= sy + 0.005f;
+                    var rr = q.GetComponent<Renderer>(); if (rr.sharedMaterial != (lit ? starLit : starDim)) rr.sharedMaterial = lit ? starLit : starDim;
+                    float tw = 1f + 0.15f * Mathf.Sin(Time.time * 2.3f + i * 1.7f);
+                    q.localScale = Vector3.one * (lit ? 0.03f : 0.018f) * tw;
+                    q.rotation = Quaternion.LookRotation(q.position - cam);
+                }
+            }
             if (laurelT)
             {
                 laurelT.Rotate(0, dt * 9f, 0, Space.Self);
