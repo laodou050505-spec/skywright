@@ -19,7 +19,7 @@ namespace Skywright
         Material skyMat, occMat, crackMat, shaftMat, shockMat;
         Transform plaster, shock;
         ParticleSystem clouds, dust, fallMotes;
-        float open, warn, heat, shaftK, shockT = -1, cloudSpin;
+        float open, warn, heat, shaftK, shockT = -1, cloudSpin, pre;
         bool broken;
         Material groundCrackMat, chunkPlaster, chunkMarble, columnMat;
         Transform column, capRoot; ParticleSystem groundDust;
@@ -41,6 +41,7 @@ namespace Skywright
             // 天花板平面（朝下）：带洞遮挡体、洞里的天空、裂纹贴花各一张
             skyMat = new Material(A.skyHole); occMat = new Material(A.ceilingOccluder); crackMat = new Material(A.crack);
             foreach (var m in new[] { skyMat, occMat, crackMat }) m.SetFloat("_Radius", R);
+            crackMat.SetTexture("_Runes", A.runes);
             Plane("CeilingOccluder", occMat, big, 0.0005f);
             Plane("SkyHole", skyMat, R * 1.5f, 0f);
             Plane("Cracks", crackMat, R * 2.2f, -0.001f);
@@ -62,7 +63,7 @@ namespace Skywright
             shock = sq.transform; shock.SetParent(transform, false); shock.position = new Vector3(g.wellCenter.x, g.tableTop + 0.004f, g.wellCenter.z); shock.rotation = Quaternion.Euler(90, 0, 0);
             sq.GetComponent<Renderer>().sharedMaterial = shockMat; sq.SetActive(false);
             // 天花板下的云团
-            var cmat = A.Glow(A.dustAtlas ? A.dustAtlas : A.clouds[0], new Color(1.05f, 1.02f, 0.97f, 0.42f), 0.12f);   // 写实烟雾团（照片质感）比画出来的云更像真的云气 cmat.SetFloat("_Fade", 0.5f);   // 低透明度：很多片叠成一层云气，看不出单片轮廓   // 离眼睛近的云淡出，不糊成光斑
+            var cmat = A.Glow(A.dustAtlas ? A.dustAtlas : A.clouds[0], new Color(1.05f, 1.02f, 0.97f, 0.32f), 0.12f);   // 写实烟雾团（照片质感）比画出来的云更像真的云气 cmat.SetFloat("_Fade", 0.5f);   // 低透明度：很多片叠成一层云气，看不出单片轮廓   // 离眼睛近的云淡出，不糊成光斑
             clouds = Scenery.MakeParticles("CeilingClouds", root, cmat, 70);
             clouds.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard;   // 正对视线：一团团浮在天花板下（平铺会像墙纸贴纸）
             if (A.dustAtlas) Scenery.CloudSheet(clouds, 2, 2, 3);   // 圆团 / 低铺两种；画出来的积云 / 卷云悬在真实房间里像剪纸、像笔刷   // 平铺在天花板下：从下往上看是一层云海
@@ -71,7 +72,7 @@ namespace Skywright
             cm.startSpeed = new ParticleSystem.MinMaxCurve(0.004f, 0.012f); cm.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2);
             cm.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 1f, 1f), new Color(1f, 0.9f, 0.78f));
             var ce = clouds.emission; ce.rateOverTime = 0;
-            var cs = clouds.shape; cs.shapeType = ParticleSystemShapeType.Circle; cs.radius = 0.85f; cs.radiusThickness = 0.8f; cs.rotation = new Vector3(-90, 0, 0);
+            var cs = clouds.shape; cs.shapeType = ParticleSystemShapeType.Circle; cs.radius = 1.0f; cs.radiusThickness = 0.3f;   // 只在外圈聚一圈，中间留出天花板（看得见预告的铭文环） cs.rotation = new Vector3(-90, 0, 0);
             var cr = clouds.rotationOverLifetime; cr.enabled = true; cr.z = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
             var cv = clouds.velocityOverLifetime; cv.enabled = true; cv.space = ParticleSystemSimulationSpace.Local; cv.orbitalY = 0f; cv.radial = 0f;
             Scenery.FadeInOut(clouds, 0.25f);
@@ -205,7 +206,7 @@ namespace Skywright
         }
 
         /// <summary>柱身（朝外、带 UV）：flutes 道向里凹的竖槽；u 绕一圈 3 遍、v 每 25 cm 一遍（大理石镜像平铺），uOff 让每节纹理错开</summary>
-        static Mesh ColumnMesh(float R, float yTop, float yBot, int flutes, float depth, float uOff)
+        public static Mesh ColumnMesh(float R, float yTop, float yBot, int flutes, float depth, float uOff)
         {
             int per = 8, seg = flutes > 0 ? flutes * per : 64;
             var v = new System.Collections.Generic.List<Vector3>(); var n = new System.Collections.Generic.List<Vector3>(); var uv = new System.Collections.Generic.List<Vector2>(); var t = new System.Collections.Generic.List<int>();
@@ -313,7 +314,7 @@ namespace Skywright
             }
             // 云团：按进度聚拢；稳住时加速旋转、变亮；破顶时吹散
             float prog = Mathf.Clamp01(game.Progress);
-            var ce = clouds.emission; ce.rateOverTime = broken ? 0 : (st == GameState.Holding ? 6f : 1f + 4f * prog);
+            var ce = clouds.emission; ce.rateOverTime = broken ? 0 : (st == GameState.Holding ? 3.5f : 0.6f + 2.4f * prog);
             cloudSpin = Mathf.MoveTowards(cloudSpin, st == GameState.Holding ? 0.35f : (st == GameState.Burst ? 0.6f : 0.05f), dt * 0.3f);
             var cv = clouds.velocityOverLifetime; cv.orbitalY = cloudSpin; cv.radial = broken ? 0.5f : 0f;
             // 预警：稳住期间天花板金圈 + 裂纹生长
@@ -330,6 +331,9 @@ namespace Skywright
             foreach (var m in new[] { skyMat, occMat, crackMat }) m.SetFloat("_Open", eo);
             skyMat.SetFloat("_Spin", Time.time * 0.004f);
             crackMat.SetFloat("_Warn", warn); crackMat.SetFloat("_Heat", heat);
+            // 预告：塔接近天花板（进度 ≥ 70%）时，天花板上先浮出淡淡的铭文环轮廓
+            pre = Mathf.MoveTowards(pre, !broken && st is GameState.Playing or GameState.Holding ? Mathf.Clamp01((prog - 0.7f) / 0.3f) : 0f, dt);
+            crackMat.SetFloat("_Pre", pre);
             bool show = eo > 0.02f;
             if (plaster.gameObject.activeSelf != show) plaster.gameObject.SetActive(show);
             if (show) plaster.localScale = new Vector3(eo, 1, eo);
@@ -351,11 +355,13 @@ namespace Skywright
         {
             broken = true; heat = 1f;
             dust.Play();
-            for (int i = 0; i < 26; i++)
+            // 碎块只从洞口远离玩家的那半边落下、往外飘（不砸到玩家头顶，不吓人）
+            var away = C - new Vector3(game.standPoint.x, C.y, game.standPoint.z); away.y = 0; float a0 = Mathf.Atan2(away.z, away.x);
+            for (int i = 0; i < 16; i++)
             {
-                float a = Random.value * Mathf.PI * 2, r = holeRadius * Edge(a) * Random.Range(0.55f, 1.0f);
+                float a = a0 + Random.Range(-1.1f, 1.1f), r = holeRadius * Edge(a) * Random.Range(0.6f, 1.0f);
                 var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
-                SpawnChunk(chunkPlaster, C + dir * r + Vector3.down * 0.03f, dir * Random.Range(0.05f, 0.35f) + Vector3.down * Random.Range(0.2f, 0.9f),
+                SpawnChunk(chunkPlaster, C + dir * r + Vector3.down * 0.03f, dir * Random.Range(0.05f, 0.25f) + Vector3.down * Random.Range(0.1f, 0.4f),
                            new Vector3(Random.Range(0.015f, 0.05f), Random.Range(0.006f, 0.014f), Random.Range(0.015f, 0.045f)));
             }
             Debug.Log("[SW] 破顶");

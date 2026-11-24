@@ -27,7 +27,7 @@ namespace Skywright
         int lives = 3;
         float runeGlow = 0.5f, hideTimer;
         public Transform slider, targetMark;
-        Transform[] starQuads; Material starLit, starDim;
+        Transform[] drums; float[] drumK; MeshRenderer[] drumR; Transform rulerCap; Material rulerMarble, rulerGlow, rulerSeam; float rulerTopY;
 
         public static Scenery I { get; private set; }
 
@@ -216,32 +216,55 @@ namespace Skywright
                 g.AddComponent<MeshFilter>().sharedMesh = art.meshes[(int)s]; g.AddComponent<MeshRenderer>().sharedMaterial = art.materials[(int)s];
                 return g.transform;
             }
-            if (art && art.Has(Shape.Column)) { Piece(Shape.Column, Vector3.zero); Piece(Shape.Capital, new Vector3(0, 3 * U, 0)); }
-            float baseY = 4 * U, len = game.ceiling - game.tableTop - baseY;
-            // 标尺不用实心杆（一根通天的细棍很难看）：柱座上方悬一串金色星点，每 10 cm 一颗，一直排到天花板。
-            // 塔长到的高度以下的星点亮起，以上的暗着；月桂滑环套在星串上跟着进度升降；最顶上一颗大星 = 目标。
-            starLit = A.Glow(A.spark, new Color(2.6f, 1.8f, 0.8f, 1f), 1f); starDim = A.Glow(A.spark, new Color(0.9f, 0.75f, 0.5f, 0.35f), 0.6f);
-            var stars = new System.Collections.Generic.List<Transform>();
-            for (float y = 0.1f; y < len - 0.05f; y += 0.1f)
+            // 高度标尺 = 一根细长的罗马柱：进度每涨一截，就从下面长出一节凹槽鼓石；快到天花板时最上一节发金光；到顶盖上柱头。
+            // 柱础（两道圆环 + 方形底座的简化），柱身半径 2.2 cm，总高 = 桌面到天花板。
+            rulerMarble = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "SW_RulerMarble" };
+            rulerMarble.SetColor("_BaseColor", new Color(0.93f, 0.9f, 0.84f)); rulerMarble.SetFloat("_Smoothness", 0.5f);
+            if (A.marbleTile) { rulerMarble.SetTexture("_BaseMap", A.marbleTile); rulerMarble.SetTexture("_BumpMap", A.marbleTileN); rulerMarble.EnableKeyword("_NORMALMAP"); rulerMarble.SetFloat("_BumpScale", 0.5f); }
+            rulerSeam = new Material(rulerMarble) { name = "SW_RulerSeam" }; rulerSeam.SetColor("_BaseColor", new Color(0.5f, 0.47f, 0.42f));
+            rulerGlow = new Material(rulerMarble) { name = "SW_RulerGlow" }; rulerGlow.EnableKeyword("_EMISSION"); rulerGlow.SetColor("_EmissionColor", Color.black);
+            const float RR = 0.035f;   // 柱身半径（7 cm 粗：再细就像杆子）
+            void Ring(string n, float rad, float y0, float y1, Material m)
             {
-                var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(q.GetComponent<Collider>()); q.name = "Star";
-                q.transform.SetParent(r, false); q.transform.localPosition = new Vector3(0, baseY + y, 0);
-                q.GetComponent<Renderer>().sharedMaterial = starDim; q.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                stars.Add(q.transform);
+                var g = new GameObject(n); g.transform.SetParent(r, false);
+                g.AddComponent<MeshFilter>().sharedMesh = SkyBreak.ColumnMesh(rad, y1, y0, 0, 0, 0);
+                g.AddComponent<MeshRenderer>().sharedMaterial = m;
+                var cap = new GameObject(n + "Top"); cap.transform.SetParent(g.transform, false);   // 顶面圆盖
+                cap.AddComponent<MeshFilter>().sharedMesh = Lathe("SW_Disc", new[] { new Vector2(0.0001f, y1), new Vector2(rad, y1) }, 40, Vector3.up, 1, false);
+                cap.AddComponent<MeshRenderer>().sharedMaterial = m;
             }
-            starQuads = stars.ToArray();
-            Transform Wreath(string n, float scale, float y)
+            Ring("Plinth", 0.058f, 0f, 0.016f, rulerMarble);
+            Ring("Torus1", 0.05f, 0.016f, 0.028f, rulerMarble);
+            Ring("GoldBand", 0.044f, 0.028f, 0.032f, gold);
+            Ring("Torus2", 0.042f, 0.032f, 0.042f, rulerMarble);
+            float baseY = 0.042f, capH = 0.05f, len = game.ceiling - game.tableTop - baseY - capH;
+            int N = Mathf.Clamp(Mathf.RoundToInt(len / 0.1f), 8, 22); float dh = len / N;
+            drums = new Transform[N]; drumK = new float[N]; drumR = new MeshRenderer[N];
+            for (int i = 0; i < N; i++)
             {
-                var t = new GameObject(n).transform; t.SetParent(r, false); t.localPosition = new Vector3(0, y, 0); t.localScale = Vector3.one * scale;
-                var g = new GameObject("mesh"); g.transform.SetParent(t, false); g.transform.localPosition = new Vector3(-1.8f * U, -0.1f * U, -1.8f * U);
-                g.AddComponent<MeshFilter>().sharedMesh = A.laurel; g.AddComponent<MeshRenderer>().sharedMaterial = A.laurelMat;
-                return t;
+                var d = new GameObject("Drum" + i).transform; d.SetParent(r, false); d.localPosition = new Vector3(0, baseY + i * dh, 0);
+                var mg = new GameObject("mesh"); mg.transform.SetParent(d, false);
+                mg.AddComponent<MeshFilter>().sharedMesh = SkyBreak.ColumnMesh(RR, dh - 0.001f, 0.001f, 12, 0.0025f, i * 0.37f);
+                drumR[i] = mg.AddComponent<MeshRenderer>(); drumR[i].sharedMaterial = rulerMarble;
+                var seam = new GameObject("seam"); seam.transform.SetParent(d, false);   // 接缝：略内收的暗缝（真实石柱的鼓石接缝，不用金线——金线一节节像竹子）
+                seam.AddComponent<MeshFilter>().sharedMesh = SkyBreak.ColumnMesh(RR - 0.004f, dh, dh - 0.0018f, 0, 0, 0);
+                seam.AddComponent<MeshRenderer>().sharedMaterial = rulerSeam;
+                d.localScale = new Vector3(1, 0.0001f, 1); d.gameObject.SetActive(false);
+                drums[i] = d;
             }
-            slider = Wreath("SliderWreath", 0.3f, baseY);
-            targetMark = new GameObject("TargetStar").transform; targetMark.SetParent(r, false); targetMark.localPosition = new Vector3(0, baseY + len - 0.04f, 0);
-            var star = Particles("TargetStar", targetMark, A.Glow(A.spark, new Color(3f, 2.2f, 1f, 1f), 1f), 3);
-            var stm = star.main; stm.startLifetime = 2f; stm.startSize = 0.06f; stm.startSpeed = 0; var ste = star.emission; ste.rateOverTime = 1.5f;
-            var sts = star.shape; sts.enabled = false; FadeInOut(star); star.Play();
+            rulerTopY = baseY + len;
+            // 到顶的柱头（碎块美术的 Capital 缩小到 5 cm 宽）
+            if (art && art.Has(Shape.Capital))
+            {
+                rulerCap = new GameObject("RulerCapital").transform; rulerCap.SetParent(r, false); rulerCap.localPosition = new Vector3(0, rulerTopY, 0);
+                var cg = new GameObject("mesh"); cg.transform.SetParent(rulerCap, false);
+                var csz = PieceShapes.Get(Shape.Capital).size * Grid.U; cg.transform.localPosition = new Vector3(-csz.x / 2, 0, -csz.z / 2);
+                cg.AddComponent<MeshFilter>().sharedMesh = art.meshes[(int)Shape.Capital]; cg.AddComponent<MeshRenderer>().sharedMaterial = art.materials[(int)Shape.Capital];
+                rulerCap.localScale = Vector3.zero;   // 到顶时长到 0.8 倍（8 cm 宽，比柱身略宽）
+            }
+            // SkyGame 用 slider 判断“有美术标尺”；这里只当进度高度标记（不显示）
+            slider = new GameObject("ProgressMark").transform; slider.SetParent(r, false); slider.localPosition = new Vector3(0, baseY, 0);
+            targetMark = new GameObject("TargetMark").transform; targetMark.SetParent(r, false); targetMark.localPosition = new Vector3(0, rulerTopY, 0);
             // 火盆：玩家这一侧排成一行
             for (int i = 0; i < 3; i++)
             {
@@ -306,18 +329,32 @@ namespace Skywright
             if (beam) beam.SetColor("_Color", new Color(1.6f, 1.05f, 0.45f, 1f) * (0.25f + 0.2f * runeGlow + 0.05f * Mathf.Sin(Time.time * 1.3f)));
             if (bottomMist) bottomMist.SetColor("_Color", new Color(1.6f, 1.05f, 0.45f, 1f) * (0.8f + 0.3f * runeGlow));
             for (int i = 0; i < mistDiscs.Length; i++) if (mistDiscs[i]) mistDiscs[i].Rotate(0, 0, dt * (i % 2 == 0 ? 6f : -4f), Space.Self);
-            if (starQuads != null && slider)
+            if (drums != null)
             {
-                var cam = Camera.main ? Camera.main.transform.position : Vector3.zero;
-                float sy = slider.position.y;
-                for (int i = 0; i < starQuads.Length; i++)
+                int N = drums.Length; float prog = Mathf.Clamp01(game.Progress);
+                int want = Mathf.Clamp(Mathf.FloorToInt(prog * N + 0.001f), 0, N);
+                if (game.state is GameState.Holding or GameState.Burst or GameState.Won) want = N;
+                for (int i = 0; i < N; i++)
                 {
-                    var q = starQuads[i]; bool lit = q.position.y <= sy + 0.005f;
-                    var rr = q.GetComponent<Renderer>(); if (rr.sharedMaterial != (lit ? starLit : starDim)) rr.sharedMaterial = lit ? starLit : starDim;
-                    float tw = 1f + 0.15f * Mathf.Sin(Time.time * 2.3f + i * 1.7f);
-                    q.localScale = Vector3.one * (lit ? 0.03f : 0.018f) * tw;
-                    q.rotation = Quaternion.LookRotation(q.position - cam);
+                    // 一节一节长：下面的长满了上面才开始长（0.35 秒一节，末尾略冲过头再落定）
+                    bool on = i < want && (i == 0 || drumK[i - 1] > 0.95f);
+                    drumK[i] = Mathf.MoveTowards(drumK[i], on ? 1f : 0f, dt / 0.35f);
+                    float k = drumK[i];
+                    bool vis = k > 0.001f; if (drums[i].gameObject.activeSelf != vis) drums[i].gameObject.SetActive(vis);
+                    if (!vis) continue;
+                    float e = k < 1f ? 1f + 0.08f * Mathf.Sin(k * Mathf.PI) - (1 - k) * (1 - k) * 1f : 1f;
+                    drums[i].localScale = new Vector3(1, Mathf.Max(0.0001f, Mathf.Min(k * 1.08f, e)), 1);
                 }
+                // 最上面已长出的那节：离天花板还剩 ≤ 2 节时慢慢发金光（提醒“快顶到了”）
+                int top = -1; for (int i = N - 1; i >= 0; i--) if (drumK[i] > 0.5f) { top = i; break; }
+                float near = top < 0 ? 0f : Mathf.Clamp01((top - (N - 4)) / 3f);
+                for (int i = 0; i < N; i++)
+                {
+                    var want2 = i == top && near > 0 ? rulerGlow : rulerMarble;
+                    if (drumR[i].sharedMaterial != want2) drumR[i].sharedMaterial = want2;
+                }
+                rulerGlow.SetColor("_EmissionColor", new Color(1f, 0.62f, 0.22f) * near * (0.35f + 0.25f * Mathf.Sin(Time.time * 2.4f)));
+                if (rulerCap) { float ck = Mathf.MoveTowards(rulerCap.localScale.x, drumK[N - 1] > 0.95f ? 0.8f : 0f, dt * 1.2f); rulerCap.localScale = Vector3.one * ck; }
             }
             if (laurelT)
             {

@@ -267,12 +267,13 @@ namespace Skywright
             BurstPierce = Mathf.Clamp(Height * 0.35f, 0.06f, 0.15f);
             float travel = Mathf.Max(0.2f, ceilingY + BurstPierce - TopY);
             onBurstRise?.Invoke();
-            const float T = 2.4f; t = 0;
+            // 慢起 → 加速 → 缓停（不突然窜起，不吓人）；3.4 秒；末尾回弹 1.2 cm
+            const float T = 3.4f; t = 0;
             while (t < T)
             {
                 t += Time.deltaTime; float k = Mathf.Clamp01(t / T);
-                float f = 1f - Mathf.Pow(1f - k, 2.6f);
-                f += 0.012f / travel * Mathf.Sin(Mathf.Clamp01((k - 0.75f) / 0.25f) * Mathf.PI);   // 末尾回弹
+                float f = k * k * k * (k * (k * 6f - 15f) + 10f);   // smootherstep
+                f += 0.012f / travel * Mathf.Sin(Mathf.Clamp01((k - 0.82f) / 0.18f) * Mathf.PI);
                 BurstRise = k;
                 frozenRoot.MovePosition(low + Vector3.up * (travel * f));
                 yield return null;

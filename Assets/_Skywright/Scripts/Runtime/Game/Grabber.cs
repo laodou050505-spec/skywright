@@ -32,12 +32,12 @@ namespace Skywright
             ghostMf = ghost.AddComponent<MeshFilter>();
             ghostMr = ghost.AddComponent<MeshRenderer>();
             var pa = PropArt.I;
-            ghostMr.sharedMaterial = ghostMat ? ghostMat : pa ? pa.Glow(Texture2D.whiteTexture, new Color(1.0f, 0.78f, 0.4f, 0.26f), 0.5f) : DefaultGhostMat();
+            ghostMr.sharedMaterial = ghostMat ? ghostMat : pa ? pa.Glow(Texture2D.whiteTexture, new Color(0.95f, 0.8f, 0.5f, 0.2f), 0.4f) : DefaultGhostMat();
             ghostMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             ghost.SetActive(false);
             if (pa)
             {
-                lineMat = pa.Glow(pa.beam, new Color(1.6f, 1.1f, 0.5f, 0.8f), 1f);
+                lineMat = pa.Glow(pa.beam, new Color(1.1f, 0.85f, 0.5f, 0.5f), 1f);
                 var l = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(l.GetComponent<Collider>()); l.name = "DropLine";
                 dropLine = l.transform; dropLine.SetParent(transform, false); l.GetComponent<Renderer>().sharedMaterial = lineMat; l.SetActive(false);
                 ringMat = pa.Glow(pa.ring, new Color(1.8f, 1.25f, 0.55f, 0.9f), 1f);
@@ -176,7 +176,7 @@ namespace Skywright
             }
             Aiming = shown;
             ghost.SetActive(shown);
-            if (dropLine) { dropLine.gameObject.SetActive(shown); landRing.gameObject.SetActive(shown); }
+            if (dropLine) { dropLine.gameObject.SetActive(shown); landRing.gameObject.SetActive(false); }   // 用户：落点光环让人不舒服 → 不显示
             if (!shown) return;
             var art = PieceArt.I;
             ghostMf.sharedMesh = art && art.Has(shown.def.shape) ? art.meshes[(int)shown.def.shape] : shown.def.mesh;
@@ -191,10 +191,7 @@ namespace Skywright
                 var cam = Camera.main ? Camera.main.transform.position : top + Vector3.back;
                 var mid = (top + bot) * 0.5f; var toCam = cam - mid; toCam.y = 0;
                 dropLine.SetPositionAndRotation(mid, Quaternion.LookRotation(toCam.sqrMagnitude > 1e-6f ? -toCam.normalized : Vector3.forward, Vector3.up));
-                dropLine.localScale = new Vector3(0.004f, len, 1);
-                float pulse = 0.85f + 0.15f * Mathf.Sin(Time.time * 6f);
-                landRing.SetPositionAndRotation(new Vector3(gb.center.x, gb.min.y + 0.002f, gb.center.z), Quaternion.Euler(90, 0, 0));
-                landRing.localScale = Vector3.one * (Mathf.Max(gb.size.x, gb.size.z) * 1.35f) * pulse;
+                dropLine.localScale = new Vector3(0.0025f, len, 1);   // 细、不闪
             }
         }
 
