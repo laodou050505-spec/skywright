@@ -4,16 +4,18 @@ glTF 坐标 = 游戏坐标 (x, 高度 y, z)，和 Unity 里 PieceShapes 的数�
 产出（到 Unity 工程 Assets/_Skywright/Art/Pieces/）：
   <name>.bytes  —— 头部 JSON（顶点数 / 索引数）+ 小端浮点：位置、法线、切线、UV，再跟 uint32 索引
   Tex/<name>_albedo.png、<name>_normal.png（原样复制）、<name>_ms.png（URP 金属度-光滑度：R = 金属度，A = 1 - 粗糙度）
-用法：python3 glb_to_unity.py <lod 目录> <Unity 工程根目录>
+用法：python3 glb_to_unity.py <lod 目录> <Unity 工程根目录> [输出子目录，默认 Pieces；布景件用 Props]
+有 <name>_metal.png（金属度遮罩，比如石圈上的金箔回纹）时，金属度逐像素取它
 """
 import json, struct, sys, os, shutil
 import numpy as np
 from PIL import Image
 
 LOD, PROJ = sys.argv[1], sys.argv[2]
-OUT = os.path.join(PROJ, 'Assets/_Skywright/Art/Pieces'); TEX = os.path.join(OUT, 'Tex')
+SUB = sys.argv[3] if len(sys.argv) > 3 else 'Pieces'
+OUT = os.path.join(PROJ, 'Assets/_Skywright/Art', SUB); TEX = os.path.join(OUT, 'Tex')
 os.makedirs(TEX, exist_ok=True)
-METAL = {'dome': 0.35, 'orb': 1.0}
+METAL = {'dome': 0.35, 'orb': 1.0, 'laurel': 1.0, 'brazier': 1.0}
 CTYPE = {5126: np.float32, 5125: np.uint32, 5123: np.uint16, 5121: np.uint8}
 NCOMP = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
 
@@ -56,6 +58,8 @@ for f in sorted(os.listdir(LOD)):
     shutil.copy(os.path.join(src, f'{name}_normal.png'), os.path.join(TEX, f'{name}_normal.png'))
     r = np.asarray(Image.open(os.path.join(src, f'{name}_rough.png')).convert('L'), dtype=np.float32) / 255.0
     ms = np.zeros(r.shape + (4,), dtype=np.uint8)
-    ms[..., 0] = int(METAL.get(name, 0.0) * 255); ms[..., 3] = ((1.0 - r) * 255).astype(np.uint8)
+    mpath = os.path.join(src, f'{name}_metal.png')
+    if os.path.exists(mpath): ms[..., 0] = np.asarray(Image.open(mpath).convert('L'))
+    else: ms[..., 0] = int(METAL.get(name, 0.0) * 255); ms[..., 3] = ((1.0 - r) * 255).astype(np.uint8)
     Image.fromarray(ms, 'RGBA').save(os.path.join(TEX, f'{name}_ms.png'))
     print(f'{name:9s} 顶点 {n:5d}  三角面 {len(idx) // 3:5d}  包围盒 {np.round(pos.min(0) / 0.05, 2)} ~ {np.round(pos.max(0) / 0.05, 2)}')

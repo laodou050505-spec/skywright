@@ -44,6 +44,20 @@ namespace Skywright.EditorTools
             return log.ToString();
         }
 
+        /// <summary>导入一件（布景件也用）：dir 下的 name.bytes + Tex/name_*.png → 网格资产 + URP 材质</summary>
+        public static (Mesh, Material) ImportOne(string dir, string n, float metal)
+        {
+            System.IO.Directory.CreateDirectory(dir + "/Meshes"); System.IO.Directory.CreateDirectory(dir + "/Materials");
+            var mp = $"{dir}/Meshes/{n}.asset";
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(mp); bool fresh = !mesh; if (fresh) mesh = new Mesh();
+            ReadMesh($"{dir}/{n}.bytes", n, mesh);
+            if (fresh) AssetDatabase.CreateAsset(mesh, mp); else EditorUtility.SetDirty(mesh);
+            SetupTex($"{dir}/Tex/{n}_albedo.png", true, false);
+            SetupTex($"{dir}/Tex/{n}_normal.png", false, true);
+            SetupTex($"{dir}/Tex/{n}_ms.png", false, false);
+            return (mesh, MakeMat(n, metal, dir));
+        }
+
         static Mesh ReadMesh(string path, string name, Mesh m)
         {
             var bytes = File.ReadAllBytes(path);
@@ -83,16 +97,16 @@ namespace Skywright.EditorTools
             ti.SaveAndReimport();
         }
 
-        static Material MakeMat(string n, float metal)
+        static Material MakeMat(string n, float metal, string dir = Dir)
         {
-            var mp = $"{Dir}/Materials/{n}.mat";
+            var mp = $"{dir}/Materials/{n}.mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(mp);
             if (!mat) { mat = new Material(Shader.Find("Universal Render Pipeline/Lit")); AssetDatabase.CreateAsset(mat, mp); }
-            mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>($"{Dir}/Tex/{n}_albedo.png"));
+            mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>($"{dir}/Tex/{n}_albedo.png"));
             mat.SetColor("_BaseColor", Color.white);
-            mat.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>($"{Dir}/Tex/{n}_normal.png"));
+            mat.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>($"{dir}/Tex/{n}_normal.png"));
             mat.SetFloat("_BumpScale", 1f); mat.EnableKeyword("_NORMALMAP");
-            mat.SetTexture("_MetallicGlossMap", AssetDatabase.LoadAssetAtPath<Texture2D>($"{Dir}/Tex/{n}_ms.png"));
+            mat.SetTexture("_MetallicGlossMap", AssetDatabase.LoadAssetAtPath<Texture2D>($"{dir}/Tex/{n}_ms.png"));
             mat.EnableKeyword("_METALLICSPECGLOSSMAP");
             mat.SetFloat("_Smoothness", 1f);            // 有贴图时 = 贴图 A 通道 × 这个值
             mat.SetFloat("_SmoothnessTextureChannel", 0);

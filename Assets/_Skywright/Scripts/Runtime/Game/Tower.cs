@@ -256,7 +256,7 @@ namespace Skywright
             float t = 0;
             while (t < 0.9f) { t += Time.deltaTime; frozenRoot.MovePosition(start + Vector3.down * (0.025f * Mathf.SmoothStep(0, 1, t / 0.9f))); yield return null; }
             // 爆发：行程 = 当前塔顶到天花板 + 冲出去 1 m，1.2 秒，先慢后快
-            float travel = (ceilingY - TopY) + sunk + 1.0f;
+            float travel = (ceilingY - TopY) + sunk + 4.0f;   // 冲出天花板再飞 4 m，消失在天空里
             Vector3 low = frozenRoot.position; t = 0;
             while (t < 1.2f)
             {

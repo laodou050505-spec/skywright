@@ -34,6 +34,7 @@ namespace Skywright
         public System.Action<GameState> onState;
 
         Transform ruler, slider, targetMark, roomRoot;
+        Scenery scenery;
         readonly Transform[] lamps = new Transform[3];
         GameTuning G => GameTuning.I;
 
@@ -51,7 +52,8 @@ namespace Skywright
             var facing = Quaternion.LookRotation(toWell.sqrMagnitude > 1e-4f ? toWell.normalized : Vector3.forward, Vector3.up);
             tower.Build(new Vector3(wellCenter.x, tableTop, wellCenter.z), facing, tableTop, TopTarget());
             PlaceMouth(facing);
-            BuildRuler(facing);
+            if (PropArt.I) { scenery = gameObject.AddComponent<Scenery>(); scenery.Build(this, facing); gameObject.AddComponent<SkyBreak>().Build(this); }
+            if (!scenery || !scenery.slider) BuildRuler(facing);
             tower.onFallen += _ => UpdateLamps();
             StartLevel(levelIndex);
         }
@@ -140,7 +142,12 @@ namespace Skywright
                 var g = GameObject.CreatePrimitive(PrimitiveType.Cube); g.name = n; Destroy(g.GetComponent<Collider>());
                 g.transform.SetParent(roomRoot, false); g.transform.localPosition = c; g.transform.localScale = s;
                 var m = new Material(Shader.Find("Universal Render Pipeline/Lit")); m.SetColor("_BaseColor", col); m.SetFloat("_Smoothness", 0.1f);
+                if (PropArt.I)
+                {   // 模拟头显的透视画面：房间当背景先画、不写深度，虚拟物体（含只写深度的桌面遮挡体）全画在它上面
+                    m.SetFloat("_ZWrite", 0); m.renderQueue = n.StartsWith("Table") ? 1001 : 1000;   // 桌面最后画（盖住桌腿和地板）
+                }
                 g.GetComponent<Renderer>().sharedMaterial = m;
+                g.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // 真实房间不会给虚拟物体投影
             }
             Box("Floor", new Vector3(0, -0.01f, 0.5f), new Vector3(5, 0.02f, 5), new Color(0.55f, 0.50f, 0.45f));
             Box("Ceiling", new Vector3(0, ceiling + 0.01f, 0.5f), new Vector3(5, 0.02f, 5), wall);
@@ -149,12 +156,20 @@ namespace Skywright
             Box("WallRight", new Vector3(2.5f, ceiling / 2, 0.5f), new Vector3(0.02f, ceiling, 5), wall * 0.95f);
             // 桌面中间留出井口（四块拼）
             float r = G.wellRadius + 0.02f, hx = tableSize.x / 2, hz = tableSize.y / 2, y = tableTop - 0.015f;
+            if (PropArt.I)
+            {
+                Box("Table", new Vector3(wellCenter.x, y, wellCenter.z), new Vector3(tableSize.x, 0.03f, tableSize.y), wood);
+                foreach (var (lx, lz) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+                    Box("Leg", new Vector3(wellCenter.x + lx * (hx - 0.05f), (tableTop - 0.03f) / 2, wellCenter.z + lz * (hz - 0.05f)), new Vector3(0.05f, tableTop - 0.03f, 0.05f), wood * 0.8f);
+                return;   // 井口由 Scenery 做
+            }
             Box("TableL", new Vector3(wellCenter.x - (hx + r) / 2, y, wellCenter.z), new Vector3(hx - r, 0.03f, tableSize.y), wood);
             Box("TableR", new Vector3(wellCenter.x + (hx + r) / 2, y, wellCenter.z), new Vector3(hx - r, 0.03f, tableSize.y), wood);
             Box("TableF", new Vector3(wellCenter.x, y, wellCenter.z - (hz + r) / 2), new Vector3(2 * r, 0.03f, hz - r), wood);
             Box("TableB", new Vector3(wellCenter.x, y, wellCenter.z + (hz + r) / 2), new Vector3(2 * r, 0.03f, hz - r), wood);
             foreach (var (lx, lz) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
                 Box("Leg", new Vector3(wellCenter.x + lx * (hx - 0.05f), (tableTop - 0.03f) / 2, wellCenter.z + lz * (hz - 0.05f)), new Vector3(0.05f, tableTop - 0.03f, 0.05f), wood * 0.8f);
+            if (PropArt.I) return;   // 有美术资源时井口由 Scenery 做
             // 井口（白模）：石圈 + 井壁
             var ring = new MeshKit();
             for (int i = 0; i < 48; i++)
@@ -198,6 +213,13 @@ namespace Skywright
 
         void UpdateRuler()
         {
+            if (scenery && scenery.slider)
+            {
+                float y0 = 4 * Grid.U, l = ceiling - tableTop - y0, kk = Mathf.Clamp01(Progress);
+                var sp = scenery.slider.localPosition;
+                scenery.slider.localPosition = new Vector3(0, Mathf.Lerp(sp.y, y0 + l * kk, 1f - Mathf.Exp(-Time.deltaTime / 0.15f)), 0);
+                return;
+            }
             if (!slider) return;
             float len = ceiling - tableTop;
             float k = Mathf.Clamp01(Progress);
@@ -206,6 +228,7 @@ namespace Skywright
 
         void UpdateLamps()
         {
+            if (scenery) scenery.SetLives(LivesLeft);
             for (int i = 0; i < 3; i++)
             {
                 if (!lamps[i]) continue;

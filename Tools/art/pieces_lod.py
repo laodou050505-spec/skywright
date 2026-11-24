@@ -20,7 +20,7 @@ SS = {}
 exec(open(os.path.join(HERE, 'stone_shader.py')).read(), SS)   # 多层细节石材（只用于烘焙）
 
 # 每种形状的石材（和 Three.js 的 byShape 一致）
-STONE = {'column': 'marble', 'capital': 'marble', 'keystone': 'marble', 'slab': 'marble', 'bar': 'travertine', 'pillar': 'travertine',
+STONE = {'wellrim': 'marble', 'laurel': 'gold', 'brazier': 'gold', 'column': 'marble', 'capital': 'marble', 'keystone': 'marble', 'slab': 'marble', 'bar': 'travertine', 'pillar': 'travertine',
          'cube': 'limestone', 'lcorner': 'limestone', 'corbel': 'limestone', 'arch': 'sandstone', 'zbrick': 'sandstone', 'stair': 'sandstone',
          'wedge': 'terracotta', 'dome': 'bronze', 'orb': 'gold'}
 METAL = {'bronze': 0.35, 'gold': 1.0}
@@ -31,10 +31,10 @@ def _patch_low():
     import bmesh as _bm
     hd_lathe, hd_torus = G['lathe'], G['torus']
     def lathe_low(cx, cz, prof, parts, seg=72, rfun=None):
-        if len(prof) > 12:   # 圆柱收分那种细密截面：抽稀
+        if len(prof) > 12 and seg < 120:   # 圆柱收分那种细密截面：抽稀（大圆环类布景件 seg ≥ 120，截面原样保留）
             keep = [prof[0]] + prof[1:-1][::5] + [prof[-1]]
             prof = keep
-        seg2 = 60 if rfun else min(seg, 24)   # 有凹槽的柱身留 60 段（20 条凹槽要看得出），其余 24 段
+        seg2 = 60 if rfun else (96 if seg >= 120 else min(seg, 24))   # 有凹槽的柱身留 60 段（20 条凹槽要看得出），其余 24 段
         return hd_lathe(cx, cz, prof, parts, seg=seg2, rfun=rfun)
     def ellipsoid_low(c, r, parts, rot=None):
         if max(r) < 0.12: return            # 小浮雕：交给法线贴图
@@ -44,7 +44,7 @@ def _patch_low():
         _bm.ops.transform(bm, matrix=Matrix.Translation(B(*c)) @ m, verts=bm.verts)
         me = bpy.data.meshes.new('e'); bm.to_mesh(me); bm.free(); parts.append(link(me, 'part'))
     def torus_low(c, R, r, parts, axis='y', scale=(1, 1, 1)):
-        bm = _bm.new(); seg, side = 16, 5
+        bm = _bm.new(); seg, side = max(16, int(R * 16)), 5   # 大圆环多给段数
         vs = []
         for i in range(seg):
             a = 2 * math.pi * i / seg; row = []
@@ -75,9 +75,10 @@ def _patch_low():
     def spiral_none(*a, **k): return   # 螺旋凸起不到 2 mm：只靠法线贴图（低模四棱管和高模圆管对不上，烘焙会出交叉纹）
     G['lathe'], G['ellipsoid'], G['torus'], G['spiral'] = lathe_low, ellipsoid_low, torus_low, spiral_none
     G['ARCH_GAP'] = -0.3
+    G['DETAIL'] = False
     return hd_lathe, G['ellipsoid'], hd_torus
 
-HD_FUNCS = {k: G[k] for k in ('lathe', 'ellipsoid', 'torus', 'spiral')}
+HD_FUNCS = {k: G[k] for k in ('lathe', 'ellipsoid', 'torus', 'spiral')}   # leaf() 自己看 DETAIL 决定分段
 
 def low_build(name):
     """低模 = 同一份 build()，换成低分段基本体，再并成一个封闭整体、加几处磕缺"""
@@ -91,7 +92,7 @@ def low_build(name):
         else:
             P = [p for p in build(name) if p is not None]
     finally:
-        G.update(HD_FUNCS); G['ARCH_GAP'] = 0.45
+        G.update(HD_FUNCS); G['ARCH_GAP'] = 0.45; G['DETAIL'] = True
     return P
 
 def low_chips(ob, size, seed, n=4):
@@ -351,6 +352,29 @@ def find_cage(high, low):
     sc.cycles.samples = 8
     return best
 
+def gold_inlay(mat, col, rough):
+    """井口石圈：外侧回纹饰带上凸出的回纹 → 金箔（颜色 / 粗糙度 / 金属度）。按物体坐标算半径和高度（圆心在 4.3 格）"""
+    nt = mat.node_tree; N = nt.nodes; L = nt.links
+    tc = N.new('ShaderNodeTexCoord'); sp = N.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'], sp.inputs[0])
+    def m(o, a, b=0.0):
+        n = N.new('ShaderNodeMath'); n.operation = o
+        for i, v in enumerate((a, b)):
+            if isinstance(v, (int, float)): n.inputs[i].default_value = v
+            else: L.new(v, n.inputs[i])
+        return n.outputs[0]
+    c = 4.3 * U
+    dx = m('SUBTRACT', sp.outputs['X'], c); dy = m('ADD', sp.outputs['Y'], c)
+    r = m('SQRT', m('ADD', m('MULTIPLY', dx, dx), m('MULTIPLY', dy, dy)))
+    h = sp.outputs['Z']
+    mask = m('MULTIPLY', m('GREATER_THAN', r, 4.185 * U), m('MULTIPLY', m('GREATER_THAN', h, 1.275 * U), m('LESS_THAN', h, 1.475 * U)))
+    gold = N.new('ShaderNodeRGB'); gold.outputs[0].default_value = (0.86, 0.66, 0.28, 1)
+    nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 60; L.new(tc.outputs['Object'], nz.inputs['Vector'])
+    gmix = N.new('ShaderNodeMix'); gmix.data_type = 'RGBA'; gmix.inputs['Factor'].default_value = 0.25
+    L.new(gold.outputs[0], gmix.inputs[6]); L.new(nz.outputs['Color'], gmix.inputs[7]); gmix.blend_type = 'MULTIPLY'
+    mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; L.new(mask, mx.inputs['Factor']); L.new(col, mx.inputs[6]); L.new(gmix.outputs[2], mx.inputs[7])
+    rr = N.new('ShaderNodeMix'); rr.data_type = 'FLOAT'; L.new(mask, rr.inputs['Factor']); L.new(rough, rr.inputs[2]); rr.inputs[3].default_value = 0.28
+    return mx.outputs[2], rr.outputs[0], mask
+
 def bake(high, low, name, kind):
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'; sc.cycles.samples = 8; sc.cycles.use_denoising = False
@@ -361,6 +385,9 @@ def bake(high, low, name, kind):
     except Exception as ex: print('GPU 不可用', ex)
     print('BAKE_DEVICE', sc.cycles.device, [d.name for d in bpy.context.preferences.addons['cycles'].preferences.devices if d.use])
     mat, out, em, pr, col, rough = SS['stone_material'](kind)
+    metal_mask = None
+    if name == 'wellrim':
+        col, rough, metal_mask = gold_inlay(mat, col, rough)
     high.data.materials.clear(); high.data.materials.append(mat)
     nt = mat.node_tree
     # 低模的烘焙目标
@@ -395,6 +422,11 @@ def bake(high, low, name, kind):
     nt.links.new(rough, rgb.inputs[0]); nt.links.new(rough, rgb.inputs[1]); nt.links.new(rough, rgb.inputs[2])
     run('EMIT', imgs['rough'], rgb.outputs[0])
     run('NORMAL', imgs['normal'], 'normal')
+    if metal_mask is not None:
+        mimg = bpy.data.images.new(f'{name}_metal', RES, RES, alpha=False, float_buffer=False); mimg.colorspace_settings.name = 'Non-Color'
+        mc = nt.nodes.new('ShaderNodeCombineColor')
+        for k in range(3): nt.links.new(metal_mask, mc.inputs[k])
+        run('EMIT', mimg, mc.outputs[0])
     # 低模最终材质：标准 PBR（glTF 能导出）
     N = lm.node_tree.nodes; Lk = lm.node_tree.links
     for n in list(N): N.remove(n)
@@ -434,7 +466,23 @@ for i, name in enumerate(SIZES):
         if bad: bmesh.ops.dissolve_faces(bm, faces=bad)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.to_mesh(low.data); bm.free()
-        if check(low)['degenerate'] == 0: break
+        r0 = check(low)
+        if r0['nonmanifold'] or r0['loose']:
+            # 修补：删松散点 / 线，补边界洞（几十片薄叶互相穿插时，布尔并集偶尔留下小缝）
+            bm = bmesh.new(); bm.from_mesh(low.data)
+            loose = [v for v in bm.verts if not v.link_faces]
+            if loose: bmesh.ops.delete(bm, geom=loose, context='VERTS')
+            le = [e for e in bm.edges if not e.link_faces]
+            if le: bmesh.ops.delete(bm, geom=le, context='EDGES')
+            bnd = [e for e in bm.edges if e.is_boundary]
+            if bnd: bmesh.ops.holes_fill(bm, edges=bnd, sides=0)
+            bad = [e for e in bm.edges if len(e.link_faces) > 2]
+            if bad: bmesh.ops.split_edges(bm, edges=bad)
+            bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6) if not bad else None
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            bm.to_mesh(low.data); bm.free()
+            continue
+        if r0['degenerate'] == 0: break
     for p in low.data.polygons: p.use_smooth = True
     low.data.set_sharp_from_angle(angle=math.radians(38))
     r = check(low)
@@ -448,5 +496,5 @@ for i, name in enumerate(SIZES):
     cg, ms = BAKE_INFO.get(name, (0, -1))
     line = f"{name:9s} 三角面 {r['tris']:5d}  非流形边 {r['nonmanifold']}  退化面 {r['degenerate']}  松散点 {r['loose']}  法线朝里 {r['inside_out']}  烘焙漏点 {ms}（外推 {cg * 1000:.1f} mm）  尺寸 {[round(d / U, 2) for d in low.dimensions]}"
     print('LOD', line); REPORT.append(line)
-open(os.path.join(OUT, 'report.txt'), 'w').write('\n'.join(REPORT) + '\n')
+open(os.path.join(OUT, 'report.txt' if not ONLY else 'report_' + '_'.join(sorted(ONLY)) + '.txt'), 'w').write('\n'.join(REPORT) + '\n')
 print('ALL_DONE')

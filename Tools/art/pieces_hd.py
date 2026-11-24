@@ -74,6 +74,26 @@ def lathe(cx, cz, prof, parts, seg=72, rfun=None):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new('l'); bm.to_mesh(me); bm.free(); parts.append(link(me, 'part'))
 
+def leaf(base, d, L, W, T, parts, hd=True, twist=0.0):
+    """披针形叶片（游戏坐标、格为单位）：base = 叶柄处，d = 叶尖方向。
+    UV 球按长轴压扁 → 两头收尖（宽度 ∝ (1 - s²)^0.75）→ 沿中脉折成浅 V 形 → 叶尖略下垂；封闭、无破面。"""
+    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=20 if hd else 8, v_segments=12 if hd else 6, radius=1)
+    d = Vector(d).normalized(); up0 = Vector((0, 1, 0))
+    side = up0.cross(d); side = side.normalized() if side.length > 1e-6 else Vector((1, 0, 0))
+    up = d.cross(side).normalized()
+    # 绕叶片长轴扭一点
+    side, up = side * math.cos(twist) + up * math.sin(twist), up * math.cos(twist) - side * math.sin(twist)
+    for v in bm.verts:
+        sx, sy, sz = v.co                                  # sx 沿长度（-1～1），sy 宽，sz 厚
+        t = (sx + 1) / 2                                   # 0 叶柄 → 1 叶尖
+        w = (max(0.0, 1 - sx * sx)) ** 0.75 * W * (1.0 - 0.25 * t)
+        y = sy / max(1e-6, math.sqrt(max(1e-9, 1 - sx * sx))) * w if abs(sx) < 0.999 else 0.0
+        y = max(-W, min(W, y))
+        z = sz * T + 0.35 * abs(y) - 0.10 * t * t          # 中脉折痕 + 叶尖下垂
+        p = Vector(base) + d * (t * L) + side * y + up * z
+        v.co = B(p.x, p.y, p.z)
+    me = bpy.data.meshes.new('leaf'); bm.to_mesh(me); bm.free(); parts.append(link(me, 'part'))
+
 def ellipsoid(c, r, parts, rot=None):
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=10, radius=1)
@@ -271,6 +291,59 @@ def build(name):
                 t = math.radians(5 + j * 4.6)
                 ellipsoid((1 + 0.94 * math.cos(t) * math.cos(a), 0.1 + 0.81 * math.sin(t), 1 + 0.94 * math.cos(t) * math.sin(a)), (0.05, 0.05, 0.05), P)
         torus((1, 0.12, 1), 0.95, 0.04, P)
+    elif name == 'wellrim':
+        # 井口石圈：中心 (4.3, *, 4.3)；y = 0 为井内深处，y = 1.2 为桌面，石圈顶 y = 1.7
+        C = 4.3
+        prof = [(3.4, 0.0), (3.4, 1.58), (3.44, 1.66), (3.52, 1.7), (4.08, 1.7), (4.18, 1.67), (4.22, 1.6), (4.17, 1.56), (4.16, 1.5),
+                (4.16, 1.27), (4.24, 1.24), (4.3, 1.2), (3.6, 1.2), (3.6, 0.0), (3.4, 0.0)]
+        lathe(C, C, prof, P, seg=160)
+        if globals().get('DETAIL', True):
+            # 外侧回纹饰带（y 1.29～1.47）：按 8×8 回纹格子沿圆周排小凸块
+            KEY = ['########', '#.......', '#.#####.', '#.#...#.', '#.#.#.#.', '#...#.#.', '#####.#.', '......#.']
+            R0 = 4.16; cells = 224; ch = 0.18 / 8
+            for k in range(cells):
+                a0 = 2 * math.pi * k / cells; col = k % 8
+                for row in range(8):
+                    if KEY[row][col] != '#': continue
+                    y = 1.29 + (7 - row) * ch
+                    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1)
+                    w = 2 * math.pi * R0 / cells * 1.02
+                    bmesh.ops.scale(bm, vec=(0.08 * U, w * U, ch * 1.02 * U), verts=bm.verts)
+                    bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(-a0, 3, 'Z'))
+                    bmesh.ops.translate(bm, verts=bm.verts, vec=B(C + (R0 + 0.03) * math.cos(a0), y + ch / 2, C + (R0 + 0.03) * math.sin(a0)))
+                    me = bpy.data.meshes.new('mk'); bm.to_mesh(me); bm.free(); P.append(link(me, 'part'))
+    elif name == 'laurel':
+        # 月桂花环：中心 (1.8, 0.3, 1.8)，枝条半径 1.5。叶子 = 两头尖的披针形 + 中脉折痕（真实结构，不是椭球疙瘩），
+        # 成对长在枝条上：沿枝条方向、一片朝外一片朝里各斜 32°、略微上翘；每隔几对一颗月桂果。左右两枝在正前方交汇。
+        C = 1.8; Rr = 1.5; hd = globals().get('DETAIL', True)
+        torus((C, 0.3, C), Rr, 0.045, P)
+        n = 40
+        for k in range(n):
+            a0 = 2 * math.pi * (k + 0.5) / n
+            sgn = 1 if k < n // 2 else -1                     # 两枝从后往前长，叶尖朝前方交汇处
+            base = Vector((C + Rr * math.cos(a0), 0.3, C + Rr * math.sin(a0)))
+            tang = Vector((-math.sin(a0), 0, math.cos(a0))) * sgn
+            radial = Vector((math.cos(a0), 0, math.sin(a0)))
+            for side in (1, -1):
+                d = (tang * math.cos(0.56) + radial * side * math.sin(0.56)); d.y = 0.22; d.normalize()
+                L = 0.46 + 0.06 * math.sin(k * 2.3 + side)
+                leaf(base + radial * side * 0.03, d, L, 0.13, 0.03, P, hd, twist=side * 0.35)
+            if k % 5 == 2:
+                ellipsoid(tuple(base + Vector((0, 0.09, 0)) + radial * 0.02), (0.065, 0.065, 0.065), P)
+    elif name == 'brazier':
+        # 三足火盆：碗口 y 1.1，三条腿落地
+        lathe(0.6, 0.6, [(0, 0.62), (0.18, 0.62), (0.36, 0.7), (0.5, 0.86), (0.58, 1.02), (0.6, 1.1), (0.52, 1.1), (0.46, 0.95), (0.3, 0.8), (0, 0.76)], P, seg=48)
+        torus((0.6, 0.98, 0.6), 0.56, 0.035, P)
+        for k in range(3):
+            a0 = 2 * math.pi * k / 3 + 0.3
+            top = (0.6 + 0.34 * math.cos(a0), 0.7, 0.6 + 0.34 * math.sin(a0)); bot = (0.6 + 0.5 * math.cos(a0), 0.06, 0.6 + 0.5 * math.sin(a0))
+            d = Vector(B(*bot)) - Vector(B(*top)); L2 = d.length
+            bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=0.035 * U, radius2=0.05 * U, depth=L2)
+            q = Vector((0, 0, 1)).rotation_difference(d.normalized())
+            bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=q.to_matrix())
+            bmesh.ops.translate(bm, verts=bm.verts, vec=(Vector(B(*top)) + Vector(B(*bot))) * 0.5)
+            me = bpy.data.meshes.new('leg'); bm.to_mesh(me); bm.free(); P.append(link(me, 'part'))
+            ellipsoid(bot, (0.09, 0.06, 0.09), P)                                   # 狮爪脚
     elif name == 'orb':
         bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=64, v_segments=32, radius=0.45 * U); bmesh.ops.translate(bm, verts=bm.verts, vec=B(0.5, 0.5, 0.5))
         me = bpy.data.meshes.new('orb'); bm.to_mesh(me); bm.free(); P.append(link(me, 'part'))
@@ -425,8 +498,10 @@ def uv(ob):
 
 SIZES = {'cube': (1, 1, 1), 'bar': (3, 1, 1), 'slab': (3, 0.5, 2), 'lcorner': (2, 1, 2), 'zbrick': (3, 1, 1), 'pillar': (1, 2, 1),
          'column': (1, 3, 1), 'capital': (2, 1, 2), 'corbel': (2, 1.5, 1), 'arch': (3, 1, 1), 'stair': (3, 1.5, 1), 'wedge': (2, 1, 1),
-         'keystone': (1.4, 1, 1), 'dome': (2, 1, 2), 'orb': (1, 1, 1)}
-ERODE = {'orb': 0.0, 'capital': 0.8, 'column': 0.8, 'dome': 0.6}
+         'keystone': (1.4, 1, 1), 'dome': (2, 1, 2), 'orb': (1, 1, 1),
+         # 布景件（追加在末尾，不改变前 15 块的随机种子）
+         'wellrim': (8.6, 1.7, 8.6), 'laurel': (3.6, 0.2, 3.6), 'brazier': (1.2, 1.1, 1.2)}
+ERODE = {'wellrim': 0.25, 'laurel': 0.0, 'brazier': 0.3, 'orb': 0.0, 'capital': 0.8, 'column': 0.8, 'dome': 0.6}
 
 if __name__ == '__main__':
     for i, name in enumerate(SIZES):

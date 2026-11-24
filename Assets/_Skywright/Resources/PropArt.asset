@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3fbb2aae81ebd4be69f4057ceb04b6fe, type: 3}
+  m_Name: PropArt
+  m_EditorClassIdentifier: Assembly-CSharp::Skywright.PropArt
+  wellrim: {fileID: 4300000, guid: 1368120fb75184996aecbbd9fd8e1d98, type: 2}
+  laurel: {fileID: 4300000, guid: 46c6f58943ee24f2ab79b420cd468fef, type: 2}
+  brazier: {fileID: 4300000, guid: 4fcdc5283bec7464b8952d979ff6177d, type: 2}
+  wellrimMat: {fileID: 2100000, guid: 4f1115577953348a8a147850bd48bdcc, type: 2}
+  laurelMat: {fileID: 2100000, guid: bdb05bc875bf741c689adb678b492aec, type: 2}
+  brazierMat: {fileID: 2100000, guid: 7c7c1daa77e414209ac6415675c291ef, type: 2}
+  skyDawn: {fileID: 8900000, guid: 2231983a2c3ae4440b5622780176c823, type: 3}
+  skyDusk: {fileID: 8900000, guid: 0d16beb08eeb64954932c4a67b66b981, type: 3}
+  skyNight: {fileID: 8900000, guid: 4dc3419515e6740b094ca5d4b2911960, type: 3}
+  runes: {fileID: 2800000, guid: f9679d38213da4be59138b670b044d40, type: 3}
+  flame: {fileID: 2800000, guid: a0209456a55a24d7e97e0e68632089a6, type: 3}
+  mist: {fileID: 2800000, guid: 0aa9b476aff9740948376724f77d88fb, type: 3}
+  spark: {fileID: 2800000, guid: 0bf0fc437ddfc467f9875937e8945df1, type: 3}
+  beam: {fileID: 2800000, guid: a8bf5cad823b94eb8b79acef50aa0fb2, type: 3}
+  ring: {fileID: 2800000, guid: 9a0823467d6964dfda609de72a4eca45, type: 3}
+  platformAlbedo: {fileID: 2800000, guid: 5e5008bc96cbe4ca0aeee543f165737d, type: 3}
+  platformMs: {fileID: 2800000, guid: 4dc3f3d26b34549e48a8880e2ee3f1f0, type: 3}
+  platformNormal: {fileID: 2800000, guid: c3e9d08e531e04a349588fbf94fb7ebe, type: 3}
+  clouds:
+  - {fileID: 2800000, guid: 53eea37c09694417995803a962babae5, type: 3}
+  - {fileID: 2800000, guid: ce82f371d1b7d447e9a60bc291cca70b, type: 3}
+  - {fileID: 2800000, guid: 322bafa3e3fef4340aa79d5007b380c8, type: 3}
+  - {fileID: 2800000, guid: dde60a06aaef84884a9ae3818ba56ffd, type: 3}
+  cloudAtlas: {fileID: 2800000, guid: b25c7ee41a19a44969120c0f3fbb84ce, type: 3}
+  glow: {fileID: 4800000, guid: 84ab4675afbab40018f3d980c14f31af, type: 3}
+  rune: {fileID: 4800000, guid: 6e86b285622d34a308b6dff9441f56e3, type: 3}
+  occluder: {fileID: 4800000, guid: bfb7822069221436c87baf39f43fa2f5, type: 3}
+  skyHole: {fileID: 4800000, guid: 808978d0f7d1b46a38206d3674a14f8c, type: 3}
+  ceilingOccluder: {fileID: 4800000, guid: 5ddc443d3bfc04a63bb9771a2fd0e075, type: 3}
+  crack: {fileID: 4800000, guid: 98c53304bd36845028160c33c8c98baf, type: 3}

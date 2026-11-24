@@ -1,0 +1,28 @@
+// 布景美术资源表（Resources/PropArt.asset，由菜单 Skywright/Import Prop Art 生成）：
+// 井口石圈、月桂花环、鎏金三足火盆（Blender 烘焙）、三张天空全景、特效贴图、着色器。
+using UnityEngine;
+
+namespace Skywright
+{
+    public class PropArt : ScriptableObject
+    {
+        public Mesh wellrim, laurel, brazier;
+        public Material wellrimMat, laurelMat, brazierMat;
+        public Cubemap skyDawn, skyDusk, skyNight;
+        public Texture2D runes, flame, mist, spark, beam, ring;
+        public Texture2D platformAlbedo, platformMs, platformNormal;
+        public Texture2D[] clouds = new Texture2D[4];
+        public Texture2D cloudAtlas;   // 2×2 绘画云（Tripo 生成）
+        public Shader glow, rune, occluder, skyHole, ceilingOccluder, crack;
+
+        static PropArt cached; static bool tried;
+        public static PropArt I { get { if (!cached && !tried) { tried = true; cached = Resources.Load<PropArt>("PropArt"); } return cached; } }
+
+        public Material Glow(Texture tex, Color c, float add)
+        {
+            var m = new Material(glow) { mainTexture = tex };
+            m.SetColor("_Color", c); m.SetFloat("_Add", add); m.enableInstancing = true;
+            return m;
+        }
+    }
+}

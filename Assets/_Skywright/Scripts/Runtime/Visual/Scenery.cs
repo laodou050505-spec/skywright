@@ -1,0 +1,443 @@
+// 布景与氛围（希腊神殿 × 西式奇幻）：灯光与环境反射、井口（大理石石圈 + 发光刻铭 + 凹槽井身 + 金色雾层 + 遮挡体）、
+// 云口（云团 + 月桂花环 + 金色微粒）、标尺（爱奥尼克柱座 + 金杖 + 月桂滑环）、三座鎏金火盆（命）。
+// 透视（MR）约束：不用后处理；半透明一律预乘混合（Skywright/Glow），alpha 才对。
+using UnityEngine;
+
+namespace Skywright
+{
+    [DefaultExecutionOrder(40)]
+    public class Scenery : MonoBehaviour
+    {
+        const float U = 0.05f;
+        public SkyGame game;
+        public float shaftDepth = 0.70f;      // 井身深度（不超过桌面到地面，否则会从地板“漏”出来）
+
+        PropArt A => PropArt.I;
+        GameTuning G => GameTuning.I;
+        Transform root;
+        Material runeMat, gold, bottomMist, beam;
+        MeshRenderer platR;
+        Light sun, wellLight;
+        Transform laurelT; Vector3 wellC;
+        readonly Transform[] mistDiscs = new Transform[6];
+        readonly ParticleSystem[] flames = new ParticleSystem[3], smokes = new ParticleSystem[3];
+        readonly float[] flameK = { 1, 1, 1 };
+        readonly Transform[] glows = new Transform[3];
+        int lives = 3;
+        float runeGlow = 0.5f, hideTimer;
+        public Transform slider, targetMark;
+
+        public void Build(SkyGame g, Quaternion facing)
+        {
+            game = g;
+            if (!A) { Debug.LogWarning("[SW] 没有 PropArt 资源：先跑菜单 Skywright/Import Prop Art"); return; }
+            root = new GameObject("Scenery").transform; root.SetParent(transform, false);
+            wellC = new Vector3(g.wellCenter.x, g.tableTop, g.wellCenter.z);
+            gold = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "SW_Gold" };
+            gold.SetColor("_BaseColor", new Color(1f, 0.84f, 0.52f)); gold.SetFloat("_Metallic", 1f); gold.SetFloat("_Smoothness", 0.82f);
+            Lighting(facing);
+            Well();
+            Occluder();
+            Mouth(g.spawner.mouth);
+            Ruler(facing);
+        }
+
+        // ───────── 灯光：暖金主光（左上方斜射，显浮雕）+ 冷色轮廓光（塔后方）+ 天空全景当环境反射 ─────────
+        void Lighting(Quaternion facing)
+        {
+            Vector3 fwd = facing * Vector3.forward, right = facing * Vector3.right;
+            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.type == LightType.Directional) { sun = l; break; }
+            if (!sun) sun = new GameObject("Sun").AddComponent<Light>();
+            sun.type = LightType.Directional; sun.color = new Color(1f, 0.9f, 0.76f); sun.intensity = 1.25f;
+            sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.8f; sun.shadowBias = 0.02f; sun.shadowNormalBias = 0.2f;
+            sun.transform.rotation = Quaternion.LookRotation((right * 0.65f + Vector3.down * 0.8f + fwd * 0.25f).normalized);
+            var rim = new GameObject("RimLight").AddComponent<Light>(); rim.transform.SetParent(root, false);
+            rim.type = LightType.Directional; rim.color = new Color(0.62f, 0.74f, 1f); rim.intensity = 0.55f; rim.shadows = LightShadows.None;
+            rim.transform.rotation = Quaternion.LookRotation((-fwd * 0.85f + Vector3.down * 0.45f - right * 0.3f).normalized);
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.60f, 0.62f, 0.68f);
+            RenderSettings.ambientEquatorColor = new Color(0.56f, 0.49f, 0.41f);
+            RenderSettings.ambientGroundColor = new Color(0.24f, 0.19f, 0.15f);
+            if (A.skyDawn)
+            {
+                RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Custom;
+                RenderSettings.customReflectionTexture = A.skyDawn; RenderSettings.reflectionIntensity = 0.9f;
+            }
+        }
+
+        // ───────── 井 ─────────
+        void Well()
+        {
+            var w = new GameObject("Well").transform; w.SetParent(root, false); w.position = wellC;
+            // 石圈（模型中心在 4.3 格、桌面在 1.2 格）
+            var rim = new GameObject("WellRim"); rim.transform.SetParent(w, false); rim.transform.localPosition = new Vector3(-4.3f * U, -1.2f * U, -4.3f * U);
+            rim.AddComponent<MeshFilter>().sharedMesh = A.wellrim; rim.AddComponent<MeshRenderer>().sharedMaterial = A.wellrimMat;
+            // 石圈顶面的发光刻铭（一圈两遍）
+            runeMat = new Material(A.rune) { mainTexture = A.runes };
+            var rr = new GameObject("Runes"); rr.transform.SetParent(w, false);
+            rr.AddComponent<MeshFilter>().sharedMesh = Lathe("SW_RuneRing", new[] { new Vector2(3.58f * U, 0.5f * U + 0.0004f), new Vector2(4.02f * U, 0.5f * U + 0.0004f) }, 192, Vector3.up, 2f, true);
+            rr.AddComponent<MeshRenderer>().sharedMaterial = runeMat;
+            // 井身：带凹槽的大理石筒，从石圈下沿一直到 shaftDepth
+            var sh = new GameObject("Shaft"); sh.transform.SetParent(w, false);
+            sh.AddComponent<MeshFilter>().sharedMesh = FlutedShaft(G.wellRadius, -1.2f * U + 0.002f, -shaftDepth, 24);
+            var marble = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "SW_ShaftMarble" };
+            marble.SetColor("_BaseColor", new Color(0.66f, 0.61f, 0.54f)); marble.SetFloat("_Smoothness", 0.5f);
+            sh.AddComponent<MeshRenderer>().sharedMaterial = marble;
+            // 金箍（几道细金带）
+            foreach (float d in new[] { 0.10f, 0.24f, 0.42f })
+            {
+                var b = new GameObject("GoldBand"); b.transform.SetParent(w, false);
+                b.AddComponent<MeshFilter>().sharedMesh = Lathe("SW_Band", new[] { new Vector2(G.wellRadius - 0.0005f, -d - 0.004f), new Vector2(G.wellRadius - 0.0005f, -d + 0.004f) }, 96, Vector3.zero, 1, false);
+                b.AddComponent<MeshRenderer>().sharedMaterial = gold;
+            }
+            // 底座石台：大理石 + 金箔十六芒太阳嵌饰（外形和碰撞体一样：顶面 y = 0，厚 4 cm）
+            var plat = game.tower.transform.Find("TowerBase/Platform");
+            if (plat)
+            {
+                plat.GetComponent<MeshFilter>().sharedMesh = PlatformMesh(G.wellRadius - 0.003f, 0.04f);
+                var pm = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "SW_Platform" };
+                pm.SetTexture("_BaseMap", A.platformAlbedo); pm.SetTexture("_BumpMap", A.platformNormal); pm.EnableKeyword("_NORMALMAP");
+                pm.SetTexture("_MetallicGlossMap", A.platformMs); pm.EnableKeyword("_METALLICSPECGLOSSMAP"); pm.SetFloat("_Smoothness", 1f); pm.SetFloat("_Metallic", 1f);
+                plat.GetComponent<MeshRenderer>().sharedMaterial = pm; platR = plat.GetComponent<MeshRenderer>();
+            }
+            // 从石台和井壁之间的缝里升起的金光（一圈光带，跟着石台一起下沉，没入井里后由井口边缘接着发光）
+            var beamMat = A.Glow(A.beam, new Color(1.5f, 1.0f, 0.45f, 0.55f), 0.8f);
+            var bm = new GameObject("RisingLight"); bm.transform.SetParent(plat ? plat : w, false);   // 跟着石台一起下沉
+            bm.AddComponent<MeshFilter>().sharedMesh = Lathe("SW_Beam", new[] { new Vector2(G.wellRadius - 0.001f, -0.02f), new Vector2(G.wellRadius - 0.008f, 0.07f) }, 96, Vector3.zero, 3f, false);
+            bm.AddComponent<MeshRenderer>().sharedMaterial = beamMat; beam = beamMat;
+            // 井底的金光：点光源从下往上照（井壁和塔底染金），加一层层金雾（越深越浓，下沉的塔慢慢没进金光里）
+            wellLight = new GameObject("WellGlow").AddComponent<Light>(); wellLight.transform.SetParent(w, false);
+            wellLight.transform.localPosition = new Vector3(0, -0.22f, 0);
+            wellLight.type = LightType.Point; wellLight.color = new Color(1f, 0.68f, 0.32f); wellLight.intensity = 1.6f; wellLight.range = 0.5f; wellLight.shadows = LightShadows.None;
+            float[] depths = { 0.09f, 0.17f, 0.27f, 0.39f, 0.53f, shaftDepth - 0.02f };
+            for (int i = 0; i < depths.Length; i++)
+            {
+                bool last = i == depths.Length - 1;
+                var m = A.Glow(A.mist, last ? new Color(1.6f, 1.05f, 0.45f, 1f) : new Color(1.2f, 0.78f, 0.36f, 0.16f + 0.07f * i), last ? 0.2f : 0.45f);
+                m.renderQueue = 3000 - i;   // 深的先画
+                if (last) { m.mainTexture = null; bottomMist = m; }
+                var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(q.GetComponent<Collider>()); q.name = "Mist" + i;
+                q.transform.SetParent(w, false); q.transform.localPosition = new Vector3(0, -depths[i], 0);
+                q.transform.localRotation = Quaternion.Euler(90, i * 47, 0); q.transform.localScale = Vector3.one * G.wellRadius * 2.6f;
+                q.GetComponent<Renderer>().sharedMaterial = m; mistDiscs[i] = q.transform;
+            }
+            // 井口上方的金色微粒（缓缓上升）
+            var motes = Particles("Motes", w, A.Glow(A.spark, new Color(2.2f, 1.5f, 0.6f, 1f), 1f), 26);
+            var mm = motes.main; mm.startLifetime = new ParticleSystem.MinMaxCurve(2.5f, 4.5f); mm.startSize = new ParticleSystem.MinMaxCurve(0.004f, 0.01f);
+            mm.startSpeed = new ParticleSystem.MinMaxCurve(0.01f, 0.025f); mm.simulationSpace = ParticleSystemSimulationSpace.World;
+            var me = motes.emission; me.rateOverTime = 5;
+            var ms = motes.shape; ms.shapeType = ParticleSystemShapeType.Cone; ms.angle = 4f; ms.radius = G.wellRadius * 0.9f; ms.rotation = new Vector3(-90, 0, 0);
+            motes.transform.localPosition = new Vector3(0, 0.01f, 0);
+            var mn = motes.noise; mn.enabled = true; mn.strength = 0.01f; mn.frequency = 2f;
+            FadeInOut(motes);
+            motes.Play();
+        }
+
+        // 遮挡体：桌面（挖掉井口）+ 四个侧面，到地面为止。只写深度：井里的东西只能从井口看见。
+        void Occluder()
+        {
+            float hx = game.tableSize.x / 2 - 0.002f, hz = game.tableSize.y / 2 - 0.002f, rh = 3.6f * U + 0.001f, top = -0.0015f, bot = -game.tableTop;
+            var angs = new System.Collections.Generic.List<float>();
+            for (int i = 0; i < 96; i++) angs.Add(Mathf.PI * 2 * i / 96);
+            foreach (var (x, z) in new[] { (hx, hz), (-hx, hz), (-hx, -hz), (hx, -hz) }) { float a = Mathf.Atan2(z, x); angs.Add(a < 0 ? a + Mathf.PI * 2 : a); }
+            angs.Sort();
+            var v = new System.Collections.Generic.List<Vector3>(); var t = new System.Collections.Generic.List<int>();
+            Vector3 Rect(float a) { float c = Mathf.Cos(a), s = Mathf.Sin(a); float k = Mathf.Min(Mathf.Abs(c) > 1e-5f ? hx / Mathf.Abs(c) : 1e9f, Mathf.Abs(s) > 1e-5f ? hz / Mathf.Abs(s) : 1e9f); return new Vector3(c * k, top, s * k); }
+            for (int i = 0; i < angs.Count; i++)
+            {
+                float a0 = angs[i], a1 = angs[(i + 1) % angs.Count];
+                AddQuad(v, t, new Vector3(Mathf.Cos(a0) * rh, top, Mathf.Sin(a0) * rh), new Vector3(Mathf.Cos(a1) * rh, top, Mathf.Sin(a1) * rh), Rect(a1), Rect(a0), Vector3.up);
+            }
+            var cs = new[] { new Vector3(hx, 0, hz), new Vector3(-hx, 0, hz), new Vector3(-hx, 0, -hz), new Vector3(hx, 0, -hz) };
+            for (int i = 0; i < 4; i++)
+            {
+                var a = cs[i]; var b = cs[(i + 1) % 4]; var o = ((a + b) * 0.5f).normalized; o.y = 0;
+                AddQuad(v, t, a + Vector3.up * top, b + Vector3.up * top, b + Vector3.up * bot, a + Vector3.up * bot, o);
+            }
+            var mesh = new Mesh { name = "SW_Occluder" }; mesh.SetVertices(v); mesh.SetTriangles(t, 0); mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            var go = new GameObject("TableOccluder"); go.transform.SetParent(root, false); go.transform.position = wellC;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = new Material(A.occluder); r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = false;
+        }
+
+        // ───────── 云口：云团托着一圈月桂花环，碎块浮在花环上方 ─────────
+        void Mouth(Transform mouth)
+        {
+            if (!mouth) return;
+            var m = new GameObject("MouthArt").transform; m.SetParent(mouth, false);
+            laurelT = new GameObject("Laurel").transform; laurelT.SetParent(m, false); laurelT.localPosition = new Vector3(0, -0.088f, 0);
+            var lp = new GameObject("mesh"); lp.transform.SetParent(laurelT, false); lp.transform.localPosition = new Vector3(-1.8f * U, -0.1f * U, -1.8f * U);
+            lp.AddComponent<MeshFilter>().sharedMesh = A.laurel; lp.AddComponent<MeshRenderer>().sharedMaterial = A.laurelMat;
+            // 云团：暖白，偏金的底；只在花环一圈和下方
+            for (int k = 0; k < 2; k++)
+            {
+                var c = Particles("Clouds" + k, laurelT, A.Glow(A.cloudAtlas ? A.cloudAtlas : A.clouds[k], k == 0 ? new Color(1f, 0.98f, 0.95f, 0.9f) : new Color(1f, 0.9f, 0.75f, 0.75f), 0.12f), 30);
+                if (A.cloudAtlas) CloudSheet(c);
+                c.transform.localPosition = new Vector3(0, k == 0 ? -0.012f : -0.027f, 0);   // 挂在花环下，跟着花环升降
+                var mm = c.main; mm.startLifetime = new ParticleSystem.MinMaxCurve(5f, 8f); mm.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.1f);
+                mm.startSpeed = new ParticleSystem.MinMaxCurve(0.002f, 0.006f); mm.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2); mm.prewarm = true;
+                var e = c.emission; e.rateOverTime = 4.5f;
+                var s = c.shape; s.shapeType = ParticleSystemShapeType.Circle; s.radius = 0.075f; s.radiusThickness = 0.6f; s.rotation = new Vector3(-90, 0, 0);
+                var rot = c.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-0.15f, 0.15f);
+                FadeInOut(c, 0.25f);
+                c.GetComponent<ParticleSystemRenderer>().sortingFudge = k;
+                c.Play();
+            }
+            var sp = Particles("MouthMotes", m, A.Glow(A.spark, new Color(2.4f, 1.6f, 0.6f, 1f), 1f), 20);
+            var sm = sp.main; sm.startLifetime = 2.5f; sm.startSize = new ParticleSystem.MinMaxCurve(0.004f, 0.009f); sm.startSpeed = 0.012f;
+            var se = sp.emission; se.rateOverTime = 5;
+            var ss = sp.shape; ss.shapeType = ParticleSystemShapeType.Cone; ss.angle = 8f; ss.radius = 0.09f; ss.rotation = new Vector3(-90, 0, 0);
+            sp.transform.localPosition = new Vector3(0, -0.09f, 0);
+            FadeInOut(sp); sp.Play();
+        }
+
+        // ───────── 标尺：爱奥尼克柱 + 柱头当底座，金杖直通天花板；月桂滑环表示进度；三座鎏金火盆 = 三条命 ─────────
+        void Ruler(Quaternion facing)
+        {
+            var art = PieceArt.I;
+            var r = new GameObject("RulerArt").transform; r.SetParent(root, false);
+            r.SetPositionAndRotation(wellC + facing * new Vector3(0.30f, 0, -0.04f), facing);
+            Transform Piece(Shape s, Vector3 lp)
+            {
+                var g = new GameObject(s.ToString()); g.transform.SetParent(r, false);
+                var sz = PieceShapes.Get(s).size * Grid.U; g.transform.localPosition = lp - new Vector3(sz.x / 2, 0, sz.z / 2);
+                g.AddComponent<MeshFilter>().sharedMesh = art.meshes[(int)s]; g.AddComponent<MeshRenderer>().sharedMaterial = art.materials[(int)s];
+                return g.transform;
+            }
+            if (art && art.Has(Shape.Column)) { Piece(Shape.Column, Vector3.zero); Piece(Shape.Capital, new Vector3(0, 3 * U, 0)); }
+            float baseY = 4 * U, len = game.ceiling - game.tableTop - baseY;
+            var rod = GameObject.CreatePrimitive(PrimitiveType.Cylinder); Destroy(rod.GetComponent<Collider>()); rod.name = "Staff";
+            rod.transform.SetParent(r, false); rod.transform.localPosition = new Vector3(0, baseY + len / 2, 0); rod.transform.localScale = new Vector3(0.005f, len / 2, 0.005f);
+            rod.GetComponent<Renderer>().sharedMaterial = gold;
+            // 刻度：每 10 cm 一道细金环
+            for (float y = 0.1f; y < len; y += 0.1f)
+            {
+                var tk = GameObject.CreatePrimitive(PrimitiveType.Cylinder); Destroy(tk.GetComponent<Collider>()); tk.name = "Tick";
+                tk.transform.SetParent(r, false); tk.transform.localPosition = new Vector3(0, baseY + y, 0); tk.transform.localScale = new Vector3(0.0075f, 0.0008f, 0.0075f);
+                tk.GetComponent<Renderer>().sharedMaterial = gold;
+            }
+            Transform Wreath(string n, float scale, float y)
+            {
+                var t = new GameObject(n).transform; t.SetParent(r, false); t.localPosition = new Vector3(0, y, 0); t.localScale = Vector3.one * scale;
+                var g = new GameObject("mesh"); g.transform.SetParent(t, false); g.transform.localPosition = new Vector3(-1.8f * U, -0.1f * U, -1.8f * U);
+                g.AddComponent<MeshFilter>().sharedMesh = A.laurel; g.AddComponent<MeshRenderer>().sharedMaterial = A.laurelMat;
+                return t;
+            }
+            slider = Wreath("SliderWreath", 0.3f, baseY);
+            targetMark = Wreath("TargetWreath", 0.45f, baseY + len - 0.02f);
+            var star = Particles("TargetStar", targetMark, A.Glow(A.spark, new Color(3f, 2.2f, 1f, 1f), 1f), 3);
+            var stm = star.main; stm.startLifetime = 2f; stm.startSize = 0.06f; stm.startSpeed = 0; var ste = star.emission; ste.rateOverTime = 1.5f;
+            var sts = star.shape; sts.enabled = false; FadeInOut(star); star.Play();
+            // 火盆：玩家这一侧排成一行
+            for (int i = 0; i < 3; i++)
+            {
+                var b = new GameObject("Brazier" + i).transform; b.SetParent(r, false); b.localPosition = new Vector3(-0.05f + i * 0.065f, 0, -0.10f);
+                var bm = new GameObject("mesh"); bm.transform.SetParent(b, false); bm.transform.localPosition = new Vector3(-0.6f * U, 0, -0.6f * U);
+                bm.AddComponent<MeshFilter>().sharedMesh = A.brazier; bm.AddComponent<MeshRenderer>().sharedMaterial = A.brazierMat;
+                var f = Particles("Flame", b, A.Glow(A.flame, new Color(2.2f, 1.25f, 0.5f, 0.9f), 0.85f), 40);
+                f.transform.localPosition = new Vector3(0, 1.0f * U, 0);
+                var fm = f.main; fm.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.8f); fm.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.045f);
+                fm.startSpeed = new ParticleSystem.MinMaxCurve(0.03f, 0.06f); fm.simulationSpace = ParticleSystemSimulationSpace.World;
+                var fe = f.emission; fe.rateOverTime = 38;
+                var fs = f.shape; fs.shapeType = ParticleSystemShapeType.Cone; fs.angle = 6f; fs.radius = 0.01f; fs.rotation = new Vector3(-90, 0, 0);   // 锥形朝上
+                var sol = f.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0, 1, 1, 0.3f));
+                var fn = f.noise; fn.enabled = true; fn.strength = 0.012f; fn.frequency = 4f;
+                FadeInOut(f, 0.15f);
+                f.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard;
+                f.Play(); flames[i] = f;
+                // 火光：一团常驻的柔光（随火苗大小变化）
+                var gl = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(gl.GetComponent<Collider>()); gl.name = "FireGlow";
+                gl.transform.SetParent(b, false); gl.transform.localPosition = new Vector3(0, 1.4f * U, 0); gl.transform.localScale = Vector3.one * 0.09f;
+                gl.GetComponent<Renderer>().sharedMaterial = A.Glow(A.mist, new Color(1.6f, 0.8f, 0.3f, 0.5f), 1f); glows[i] = gl.transform;
+                var sk = Particles("Smoke", b, A.Glow(A.clouds[2], new Color(0.55f, 0.52f, 0.5f, 0.55f), 0f), 20);
+                sk.transform.localPosition = new Vector3(0, 1.1f * U, 0);
+                var km = sk.main; km.startLifetime = new ParticleSystem.MinMaxCurve(1.4f, 2.2f); km.startSize = new ParticleSystem.MinMaxCurve(0.02f, 0.04f); km.startSpeed = new ParticleSystem.MinMaxCurve(0.03f, 0.05f);
+                km.loop = false; km.playOnAwake = false; km.simulationSpace = ParticleSystemSimulationSpace.World;
+                var ke = sk.emission; ke.rateOverTime = 0; ke.SetBursts(new[] { new ParticleSystem.Burst(0, 10), new ParticleSystem.Burst(0.3f, 6) });
+                var ks = sk.shape; ks.shapeType = ParticleSystemShapeType.Cone; ks.angle = 12f; ks.radius = 0.01f; ks.rotation = new Vector3(-90, 0, 0);
+                var ksz = sk.sizeOverLifetime; ksz.enabled = true; ksz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0.6f, 1, 2.2f));
+                FadeInOut(sk, 0.1f);
+                smokes[i] = sk;
+            }
+        }
+
+        /// <summary>命数变化：多出来的火盆熄灭（火苗缩小 → 冒一股烟）；重开时重新点燃</summary>
+        public void SetLives(int n)
+        {
+            if (!flames[0]) return;
+            for (int i = 0; i < 3; i++)
+            {
+                bool on = i < n, was = i < lives;
+                if (was && !on && smokes[i]) smokes[i].Play();
+                if (on && !flames[i].isPlaying) flames[i].Play();
+            }
+            lives = n;
+        }
+
+        void Update()
+        {
+            if (!root || !game) return;
+            float dt = Time.deltaTime;
+            // 刻铭：平时微光；接近目标渐亮；稳住时越来越亮；爆发时全亮；失败时暗下去
+            float target = game.state switch
+            {
+                GameState.Holding => 1.1f + game.hold / G.holdSeconds * 1.4f,
+                GameState.Burst or GameState.Won => 3f,
+                GameState.Lost => 0.12f,
+                _ => 0.45f + 0.45f * Mathf.Clamp01(game.Progress),
+            };
+            runeGlow = Mathf.Lerp(runeGlow, target, 1 - Mathf.Exp(-dt * 3f));
+            if (runeMat) { runeMat.SetFloat("_Glow", runeGlow); runeMat.SetFloat("_Flow", game.state == GameState.Holding ? 1f : 0.3f); }
+            if (wellLight) wellLight.intensity = 1.3f + 0.5f * runeGlow + 0.08f * Mathf.Sin(Time.time * 2.1f);
+            if (beam) beam.SetColor("_Color", new Color(1.6f, 1.05f, 0.45f, 1f) * (0.25f + 0.2f * runeGlow + 0.05f * Mathf.Sin(Time.time * 1.3f)));
+            if (bottomMist) bottomMist.SetColor("_Color", new Color(1.6f, 1.05f, 0.45f, 1f) * (0.8f + 0.3f * runeGlow));
+            for (int i = 0; i < mistDiscs.Length; i++) if (mistDiscs[i]) mistDiscs[i].Rotate(0, 0, dt * (i % 2 == 0 ? 6f : -4f), Space.Self);
+            if (laurelT)
+            {
+                laurelT.Rotate(0, dt * 9f, 0, Space.Self);
+                // 花环托住当前块：高度跟着块的底面（块换了形状也贴着）
+                var cur = game.spawner.current;
+                float want = cur && cur.view && cur.state == PieceState.Waiting ? cur.view.bounds.min.y - 0.006f : laurelT.parent.position.y - 0.088f;
+                var lp = laurelT.position; lp.y = Mathf.Lerp(lp.y, want, 1 - Mathf.Exp(-dt * 6f)); laurelT.position = lp;
+            }
+            // 火苗：熄灭的一盆慢慢缩小停止发射
+            for (int i = 0; i < 3; i++)
+            {
+                if (!flames[i]) continue;
+                float k = Mathf.MoveTowards(flameK[i], i < lives ? 1f : 0f, dt * 1.6f); flameK[i] = k;
+                var e = flames[i].emission; e.rateOverTime = 38 * k;
+                var m = flames[i].main; m.startSizeMultiplier = 0.038f * Mathf.Max(0.2f, k);
+                if (glows[i]) { glows[i].localScale = Vector3.one * 0.09f * k * (1f + 0.08f * Mathf.Sin(Time.time * 9f + i)); if (Camera.main) glows[i].rotation = Quaternion.LookRotation(glows[i].position - Camera.main.transform.position); }
+            }
+            // 深处的块不画（井身只有 shaftDepth 深，再往下会从地板穿出来）
+            if ((hideTimer -= dt) < 0)
+            {
+                hideTimer = 0.25f;
+                float floorY = wellC.y - shaftDepth + 0.03f;
+                bool all = game.tower.Bursting; float sky = game.ceiling + 2.5f;   // 爆发时冲进天空 2.5 m 以上的不画（不然会悬在洞里）
+                foreach (var p in game.tower.pieces)
+                    if (p && p.view) p.view.enabled = all ? p.view.bounds.min.y < sky : p.view.bounds.max.y > floorY;
+                if (platR) { bool on = all ? platR.bounds.min.y < sky : platR.bounds.max.y > floorY; foreach (var r in platR.GetComponentsInChildren<Renderer>()) r.enabled = on; }
+            }
+        }
+
+        // ───────── 工具 ─────────
+        static void AddQuad(System.Collections.Generic.List<Vector3> v, System.Collections.Generic.List<int> t, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outward)
+        {
+            int i = v.Count; v.Add(a); v.Add(b); v.Add(c); v.Add(d);
+            bool flip = Vector3.Dot(Vector3.Cross(b - a, c - a), outward) < 0;   // Unity 正面 = Cross(b-a, c-a) 朝外
+            if (flip) t.AddRange(new[] { i, i + 2, i + 1, i, i + 3, i + 2 }); else t.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
+        }
+
+        /// <summary>绕 y 轴旋转一条截面线（点 = (半径, 高)）。faceUp ≠ 0 时法线朝它，否则朝轴心（井内）。u 沿圆周（repeat 遍），v 沿截面。</summary>
+        static Mesh Lathe(string name, Vector2[] prof, int seg, Vector3 faceUp, float repeat, bool flipV)
+        {
+            var v = new System.Collections.Generic.List<Vector3>(); var n = new System.Collections.Generic.List<Vector3>(); var uv = new System.Collections.Generic.List<Vector2>(); var t = new System.Collections.Generic.List<int>();
+            int rows = prof.Length;
+            for (int i = 0; i <= seg; i++)
+            {
+                float a = Mathf.PI * 2 * i / seg; var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                for (int j = 0; j < rows; j++)
+                {
+                    v.Add(dir * prof[j].x + Vector3.up * prof[j].y);
+                    n.Add(faceUp != Vector3.zero ? faceUp : -dir);
+                    float vv = rows > 1 ? (float)j / (rows - 1) : 0; uv.Add(new Vector2((float)i / seg * repeat, flipV ? 1 - vv : vv));
+                }
+            }
+            for (int i = 0; i < seg; i++)
+                for (int j = 0; j < rows - 1; j++)
+                {
+                    int a = i * rows + j, b = (i + 1) * rows + j, c = (i + 1) * rows + j + 1, d = i * rows + j + 1;
+                    bool flip = Vector3.Dot(Vector3.Cross(v[b] - v[a], v[c] - v[a]), n[a]) < 0;
+                    if (flip) t.AddRange(new[] { a, c, b, a, d, c }); else t.AddRange(new[] { a, b, c, a, c, d });
+                }
+            var m = new Mesh { name = name }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetTriangles(t, 0); m.RecalculateBounds();
+            return m;
+        }
+
+        /// <summary>井身：内壁朝里，flutes 道竖凹槽（向外凹，不占井内空间）</summary>
+        static Mesh FlutedShaft(float r, float yTop, float yBot, int flutes)
+        {
+            int per = 8, seg = flutes * per;
+            var v = new System.Collections.Generic.List<Vector3>(); var n = new System.Collections.Generic.List<Vector3>(); var t = new System.Collections.Generic.List<int>();
+            float depth = 0.006f;
+            for (int i = 0; i <= seg; i++)
+            {
+                float a = Mathf.PI * 2 * i / seg, ph = (i % per) / (float)per;   // 0～1：一道凹槽
+                float g = Mathf.Sin(ph * Mathf.PI);                              // 槽中间最深
+                float rr = r + depth * g, dr = depth * Mathf.Cos(ph * Mathf.PI) * Mathf.PI * flutes;   // d r / d a
+                var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); var tan = new Vector3(-Mathf.Sin(a), 0, Mathf.Cos(a));
+                var tang = (tan * rr + dir * dr).normalized; var outward = Vector3.Cross(Vector3.up, tang).normalized;
+                if (Vector3.Dot(outward, dir) < 0) outward = -outward;
+                v.Add(dir * rr + Vector3.up * yTop); n.Add(-outward);
+                v.Add(dir * rr + Vector3.up * yBot); n.Add(-outward);
+            }
+            for (int i = 0; i < seg; i++)
+            {
+                int a = i * 2, b = (i + 1) * 2, c = (i + 1) * 2 + 1, d = i * 2 + 1;
+                bool flip = Vector3.Dot(Vector3.Cross(v[b] - v[a], v[c] - v[a]), n[a]) < 0;
+                if (flip) t.AddRange(new[] { a, c, b, a, d, c }); else t.AddRange(new[] { a, b, c, a, c, d });
+            }
+            var m = new Mesh { name = "SW_Shaft" }; m.SetVertices(v); m.SetNormals(n); m.SetTriangles(t, 0); m.RecalculateBounds();
+            return m;
+        }
+
+        /// <summary>石台网格：顶面圆盘（UV 平铺整张嵌饰贴图）+ 侧面，顶面 y = 0</summary>
+        static Mesh PlatformMesh(float r, float h)
+        {
+            int seg = 96;
+            var v = new System.Collections.Generic.List<Vector3>(); var n = new System.Collections.Generic.List<Vector3>(); var uv = new System.Collections.Generic.List<Vector2>(); var t = new System.Collections.Generic.List<int>();
+            v.Add(Vector3.zero); n.Add(Vector3.up); uv.Add(new Vector2(0.5f, 0.5f));
+            for (int i = 0; i <= seg; i++)
+            {
+                float a = Mathf.PI * 2 * i / seg; var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                v.Add(d * r); n.Add(Vector3.up); uv.Add(new Vector2(0.5f + d.x * 0.5f, 0.5f + d.z * 0.5f));
+            }
+            for (int i = 0; i < seg; i++)
+            {
+                int a = 0, b = i + 1, c = i + 2;
+                if (Vector3.Dot(Vector3.Cross(v[b] - v[a], v[c] - v[a]), Vector3.up) < 0) t.AddRange(new[] { a, c, b }); else t.AddRange(new[] { a, b, c });
+            }
+            int s0 = v.Count;
+            for (int i = 0; i <= seg; i++)
+            {
+                float a = Mathf.PI * 2 * i / seg; var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                v.Add(d * r); n.Add(d); uv.Add(new Vector2(0.03f, 0.5f));
+                v.Add(d * r + Vector3.down * h); n.Add(d); uv.Add(new Vector2(0.03f, 0.5f));
+            }
+            for (int i = 0; i < seg; i++)
+            {
+                int a = s0 + i * 2, b = s0 + i * 2 + 2, c = s0 + i * 2 + 3, d = s0 + i * 2 + 1;
+                if (Vector3.Dot(Vector3.Cross(v[b] - v[a], v[c] - v[a]), n[a]) < 0) t.AddRange(new[] { a, c, b, a, d, c }); else t.AddRange(new[] { a, b, c, a, c, d });
+            }
+            var m = new Mesh { name = "SW_PlatformArt" }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetTriangles(t, 0); m.RecalculateTangents(); m.RecalculateBounds();
+            return m;
+        }
+
+        public static ParticleSystem MakeParticles(string name, Transform parent, Material mat, int max) => Particles(name, parent, mat, max);
+
+        static ParticleSystem Particles(string name, Transform parent, Material mat, int max)
+        {
+            var g = new GameObject(name); g.transform.SetParent(parent, false);
+            var ps = g.AddComponent<ParticleSystem>(); ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var m = ps.main; m.maxParticles = max; m.simulationSpace = ParticleSystemSimulationSpace.Local; m.playOnAwake = true; m.loop = true; m.gravityModifier = 0;
+            var r = g.GetComponent<ParticleSystemRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+            return ps;
+        }
+
+        /// <summary>粒子用 2×2 云图集，每颗随机一朵</summary>
+        public static void CloudSheet(ParticleSystem ps)
+        {
+            var ts = ps.textureSheetAnimation; ts.enabled = true; ts.mode = ParticleSystemAnimationMode.Grid; ts.numTilesX = 2; ts.numTilesY = 2;
+            ts.frameOverTime = new ParticleSystem.MinMaxCurve(0f); ts.startFrame = new ParticleSystem.MinMaxCurve(0f, 3.999f); ts.cycleCount = 1;
+        }
+
+        public static void FadeInOut(ParticleSystem ps, float edge = 0.2f)
+        {
+            var c = ps.colorOverLifetime; c.enabled = true;
+            var gr = new Gradient(); gr.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+                new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, edge), new GradientAlphaKey(1, 1 - edge), new GradientAlphaKey(0, 1) });
+            c.color = gr;
+        }
+    }
+}
