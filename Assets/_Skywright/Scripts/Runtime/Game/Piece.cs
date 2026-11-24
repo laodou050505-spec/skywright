@@ -32,9 +32,12 @@ namespace Skywright
             go.transform.SetParent(parent, false);
             var p = go.AddComponent<Piece>();
             p.def = d; p.mat = m; p.serial = ++nextSerial;
-            go.AddComponent<MeshFilter>().sharedMesh = d.mesh;
+            var art = PieceArt.I;
+            bool hasArt = art && art.Has(s);
+            go.AddComponent<MeshFilter>().sharedMesh = hasArt ? art.meshes[(int)s] : d.mesh;
             p.view = go.AddComponent<MeshRenderer>();
-            p.view.sharedMaterial = PieceMats.Look(m);
+            p.view.sharedMaterial = hasArt ? art.materials[(int)s] : PieceMats.Look(m);
+            if (hasArt) PieceArt.ApplyTint(p.view, m);
             PieceShapes.AddColliders(go, d, PieceMats.Physics(m));
             p.rb = go.AddComponent<Rigidbody>();
             p.rb.mass = Mathf.Max(0.02f, d.volume * PieceMats.Defs[m].density);
