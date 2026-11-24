@@ -25,6 +25,7 @@ MonoBehaviour:
   freezeAboveTable: 0.06
   wellRadius: 0.17
   platformRadius: 0.16
+  windAccel: 0.3
   balloonLift: 0.8
   glueTime: 2
   springKick: 0.9

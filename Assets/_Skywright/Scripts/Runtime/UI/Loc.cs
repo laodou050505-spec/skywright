@@ -1,0 +1,88 @@
+// 中英双语（规范第 8 条）：以中文原文为键查英文；语言存在 PlayerPrefs，默认跟系统语言。切换时触发 Changed，所有文字各自重画。
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Skywright
+{
+    public static class Loc
+    {
+        const string Key = "sw_lang";
+        static int lang = -1;   // 0 中文 1 英文
+        public static event Action Changed;
+        public static bool En
+        {
+            get
+            {
+                if (lang < 0) lang = PlayerPrefs.HasKey(Key) ? PlayerPrefs.GetInt(Key) : (Application.systemLanguage is SystemLanguage.Chinese or SystemLanguage.ChineseSimplified or SystemLanguage.ChineseTraditional ? 0 : 1);
+                return lang == 1;
+            }
+            set { int v = value ? 1 : 0; if (v == lang) return; lang = v; PlayerPrefs.SetInt(Key, v); PlayerPrefs.Save(); Changed?.Invoke(); }
+        }
+        public static void Toggle() => En = !En;
+        public static string T(string zh) => En && Table.TryGetValue(zh, out var e) ? e : zh;
+        public static string F(string zh, params object[] args) => string.Format(T(zh), args);
+        /// <summary>表里所有中英文 + 数字标点（编辑器烘焙字体图集用）</summary>
+        public static string AllText()
+        {
+            var sb = new System.Text.StringBuilder("0123456789.,:;!?·—-+%/()[]×'\" ");
+            foreach (var kv in Table) sb.Append(kv.Key).Append(kv.Value).Append(kv.Value.ToUpperInvariant());
+            foreach (var l in Levels.All) sb.Append(l.zh).Append(l.en).Append(l.en.ToUpperInvariant());
+            sb.Append("ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫIVXLC");
+            return sb.ToString();
+        }
+
+        static readonly Dictionary<string, string> Table = new()
+        {
+            // 标题 / 署名
+            ["筑天"] = "SKYWRIGHT",
+            ["Tripo XR 出品"] = "Tripo XR Developers",
+            ["叠起古老的石块，顶开你家的天花板"] = "Stack the ancient stones. Break through your ceiling.",
+            // 站立提醒
+            ["请站着玩"] = "Please play standing",
+            ["面前留出一臂宽的空地"] = "Keep an arm's length of space in front of you",
+            ["我站好了"] = "I'm standing",
+            ["坐着也能玩，站起来手更容易够到"] = "You can play seated, but standing makes it easier to reach",
+            // 标题按钮
+            ["启程"] = "Begin",
+            ["无尽"] = "Endless",
+            ["设置"] = "Settings",
+            ["语言"] = "Language",
+            ["通关第十二关后开启"] = "Unlocks after Level 12",
+            // 选关
+            ["选一层"] = "Choose a tier",
+            ["返回"] = "Back",
+            ["第 {0} 关"] = "Level {0}",
+            ["未开启"] = "Locked",
+            // 局内
+            ["离开"] = "Leave",
+            ["把手抬到眼前"] = "Raise your hands into view",
+            ["稳住"] = "Hold steady",
+            // 结算
+            ["天穹已开"] = "The sky is open",
+            ["塔倒了"] = "The tower fell",
+            ["下一关"] = "Next",
+            ["重来"] = "Retry",
+            ["十二层都已登顶"] = "All twelve tiers are crowned",
+            ["无尽模式已开启"] = "Endless mode unlocked",
+            // 设置
+            ["音乐"] = "Music",
+            ["音效"] = "Sound",
+            ["天花板高度"] = "Ceiling height",
+            ["{0} 米"] = "{0} m",
+            ["读不到天花板时用这个高度"] = "Used when the ceiling can't be detected",
+            // 无尽
+            ["高度"] = "Height",
+            ["得分"] = "Score",
+            ["最高"] = "Best",
+            ["第 {0} 层天空"] = "Sky layer {0}",
+            ["英灵碑"] = "Hall of Heroes",
+            ["本局得分 {0}"] = "Score {0}",
+            ["新纪录"] = "New record",
+            // 善咒
+            ["冻结"] = "Freeze",
+            ["扶正"] = "Straighten",
+            ["换块"] = "Swap",
+        };
+    }
+}

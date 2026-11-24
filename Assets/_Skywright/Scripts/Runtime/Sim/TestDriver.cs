@@ -21,6 +21,8 @@ namespace Skywright
 
         Hand Cur => HandInput.SimHand[side];
         public bool observe;
+        public bool smart = true;   // 用试放规划
+        BotPlanner planner;
         Camera obsCam;
 
         /// <summary>侧面观察相机（只用来截图看塔）</summary>
@@ -93,9 +95,13 @@ namespace Skywright
                 SimHands.Pose(side, p.Center, baseRot, true);
                 yield return null; yield return null;
                 if (game.grabber.Held(side) != p) { Log($"第 {placed + 1} 块 {p.def.zh} 没捏到"); yield return Glide(rest, baseRot, false); continue; }
-                // 选落点
+                // 选落点：独立物理场景里试放，挑最稳的（D2）；规划失败退回旧的静态评分
                 var rot = baseRot * (rotateOdd && placed % 2 == 1 ? Quaternion.Euler(0, 90, 0) : Quaternion.identity);
-                var target = ChooseTarget(p, rot);
+                Vector3 target;
+                planner ??= new BotPlanner();
+                Vector3 pc = default; Quaternion pr = rot;
+                bool planned = smart && planner.Plan(game, p, out pc, out pr);
+                if (planned) { target = pc; rot = pr; } else target = ChooseTarget(p, rot);
                 // 搬过去（先抬高再平移再下降，避免从塔侧面穿过）
                 var lift = p.Center; lift.y = Mathf.Max(lift.y, target.y + 0.06f);
                 yield return Glide(lift, baseRot, true);
@@ -105,18 +111,28 @@ namespace Skywright
                 // 松手
                 SimHands.Pose(side, target, rot, false);
                 yield return null;
+                // 理想玩家：松手后把块摆到规划的落点正上方 4 mm（排除模拟手的误差，测的是关卡本身能不能过）
+                if (planned && p && p.rb && !p.rb.isKinematic && p.state == PieceState.Falling)
+                {
+                    // 塔在规划后的这两秒里可能又落定 / 挪了几毫米：松手时从上往下重新扫一次落点高度
+                    var o = planner.landOrigin; var from = o + Vector3.up * 0.3f;
+                    if (ShapeQuery.Cast(p, from, rot, Vector3.down, 0.6f, Layers.PieceMask, out float dd)) o = from + Vector3.down * dd;
+                    o += Vector3.up * 0.003f;
+                    p.transform.SetPositionAndRotation(o, rot); p.rb.position = o; p.rb.rotation = rot; p.rb.linearVelocity = Vector3.zero; p.rb.angularVelocity = Vector3.zero;
+                }
                 placed++;
                 yield return Glide(rest, baseRot, false);
                 // 等放稳
                 float st = 0;
                 while (st < 5f && !(tower.Settled && sp.current && sp.current.state == PieceState.Waiting) && game.state is GameState.Playing or GameState.Holding) { st += Time.deltaTime; yield return null; }
-                Log($"第 {placed} 块 {p.def.zh}·{PieceMats.Defs[p.mat].zh} → {p.state}  塔高 {tower.Height * 100:0.0}cm  进度 {game.Progress * 100:0}%  下沉 {tower.sunk * 100:0.0}cm  冻结 {tower.frozenRoot.transform.childCount - 1}  掉 {tower.fallenCount}");
+                Log($"第 {placed} 块 {p.def.zh}·{PieceMats.Defs[p.mat].zh}（{planner?.lastInfo}）→ {p.state}  塔高 {tower.Height * 100:0.0}cm  进度 {game.Progress * 100:0}%  下沉 {tower.sunk * 100:0.0}cm  冻结 {tower.frozenRoot.transform.childCount - 1}  掉 {tower.fallenCount}");
                 if (shotDir != null && placed % 5 == 0) Shots.Save(game.head, $"{shotDir}/play_{placed:00}.png");
                 if (shotDir != null && observe) Shots.Save(Observer(), $"{shotDir}/obs_{placed:00}.png", 900, 1100);
             }
             // 等稳住 / 爆发结束
             float wt = 0;
             while (wt < 12f && game.state is GameState.Playing or GameState.Holding or GameState.Burst) { wt += Time.deltaTime; yield return null; }
+            planner?.Dispose(); planner = null;
             Log($"结束：{game.state}  用块 {placed}  塔高 {tower.Height * 100:0.0}cm  掉 {tower.fallenCount}  用时 {Time.time - t0:0}s");
             done = true;
         }

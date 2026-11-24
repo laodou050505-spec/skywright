@@ -46,6 +46,7 @@ namespace Skywright
             p.rb.solverIterations = 16; p.rb.solverVelocityIterations = 4;
             p.rb.sleepThreshold = 0.0015f;
             p.rb.maxDepenetrationVelocity = 0.3f;
+            if (s == Shape.Orb) { p.rb.angularDamping = 3f; p.rb.maxAngularVelocity = 6f; }   // 金球：滚动阻力（物理引擎里完美球体在平面上会一直滚），放在平面 / 角落里能停住
             p.SetFree(PieceState.Waiting);
             return p;
         }
@@ -96,6 +97,7 @@ namespace Skywright
             if (state == PieceState.Fallen) return;
             Debug.Log($"[SW] 掉块：{name}（{why}，之前 {state}）中心 {Center:F3}");
             state = PieceState.Fallen;
+            Sfx.Play("shatter", Center, 0.8f);
             onFallen?.Invoke(this);
             StartCoroutine(Shatter());
         }
@@ -130,8 +132,14 @@ namespace Skywright
                 rb.AddForce(-Physics.gravity * (rb.mass * G.balloonLift), ForceMode.Force);
         }
 
+        float lastHit;
         void OnCollisionEnter(Collision c)
         {
+            // 碰撞音：按材质，速度越大越响；同一块 80 ms 内不重复
+            float v = c.relativeVelocity.magnitude;
+            if (v > 0.12f && Time.time - lastHit > 0.08f && c.contactCount > 0)
+            { lastHit = Time.time; Sfx.Play(Sfx.HitFor(mat), c.GetContact(0).point, Mathf.Clamp01(0.25f + v * 0.9f), Random.Range(0.94f, 1.06f)); }
+            if (mat == Mat.Glue && v > 0.1f) Sfx.Play("glue_stick", Center, 0.5f);
             if (state == PieceState.Loose && c.gameObject.layer == Layers.Table) { MarkFallen("砸到桌面 / 地面"); return; }
             if (mat == Mat.Spring && rb && c.rigidbody && !c.rigidbody.isKinematic)
             {

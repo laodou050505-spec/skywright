@@ -152,7 +152,7 @@ namespace Skywright
                 {
                     float h = Mathf.Min(L - y, Random.Range(0.15f, 0.21f));
                     var d = new GameObject("drum" + idx); d.transform.SetParent(column, false);
-                    d.AddComponent<MeshFilter>().sharedMesh = ColumnMesh(R, top0 - y - 0.0015f, top0 - y - h + 0.0015f, 24, 0.007f, Random.value * 10f);
+                    d.AddComponent<MeshFilter>().sharedMesh = ColumnMesh(R, top0 - y - 0.0015f, top0 - y - h + 0.0015f, 24, 0.007f, Random.value * 10f, true);
                     var dr = d.AddComponent<MeshRenderer>(); dr.sharedMaterial = columnMat;
                     float tv = Random.Range(0.94f, 1.03f); mpb.SetColor("_BaseColor", new Color(0.92f * tv, 0.89f * tv, 0.83f * tv * Random.Range(0.97f, 1.02f))); dr.SetPropertyBlock(mpb);
                     var j = new GameObject("joint"); j.transform.SetParent(column, false);   // 接缝：比柱身细一圈、偏暗
@@ -187,6 +187,8 @@ namespace Skywright
             chunks.Add(rb);
         }
 
+        System.Collections.IEnumerator SkyOpenSound() { yield return new WaitForSeconds(0.5f); Sfx.Play2D("sky_open", 0.85f); }
+
         /// <summary>下一关：落在桌上的碎块碎成粉尘再消失（不是瞬间没了），巨柱和裂纹一起收掉</summary>
         System.Collections.IEnumerator ClearAftermath()
         {
@@ -206,7 +208,7 @@ namespace Skywright
         }
 
         /// <summary>柱身（朝外、带 UV）：flutes 道向里凹的竖槽；u 绕一圈 3 遍、v 每 25 cm 一遍（大理石镜像平铺），uOff 让每节纹理错开</summary>
-        public static Mesh ColumnMesh(float R, float yTop, float yBot, int flutes, float depth, float uOff)
+        public static Mesh ColumnMesh(float R, float yTop, float yBot, int flutes, float depth, float uOff, bool capTop = false)
         {
             int per = 8, seg = flutes > 0 ? flutes * per : 64;
             var v = new System.Collections.Generic.List<Vector3>(); var n = new System.Collections.Generic.List<Vector3>(); var uv = new System.Collections.Generic.List<Vector2>(); var t = new System.Collections.Generic.List<int>();
@@ -225,6 +227,20 @@ namespace Skywright
             {
                 int a = i * 2, b = (i + 1) * 2, c = (i + 1) * 2 + 1, d = i * 2 + 1;
                 if (Vector3.Dot(Vector3.Cross(v[b] - v[a], v[c] - v[a]), n[a]) < 0) t.AddRange(new[] { a, c, b, a, d, c }); else t.AddRange(new[] { a, b, c, a, c, d });
+            }
+            if (capTop)
+            {
+                // 顶面截面：沿凹槽轮廓的扇形封口，法线朝上，大理石按平面坐标贴（看得到石材截面）
+                int c0 = v.Count; v.Add(Vector3.up * yTop); n.Add(Vector3.up); uv.Add(new Vector2(0.5f, 0.5f));
+                for (int i = 0; i <= seg; i++)
+                {
+                    var p = v[i * 2]; v.Add(p); n.Add(Vector3.up); uv.Add(new Vector2(0.5f + p.x / 0.25f, 0.5f + p.z / 0.25f));
+                }
+                for (int i = 0; i < seg; i++)
+                {
+                    int a = c0, b = c0 + 1 + i, c = c0 + 2 + i;
+                    if (Vector3.Dot(Vector3.Cross(v[b] - v[a], v[c] - v[a]), Vector3.up) < 0) t.AddRange(new[] { a, c, b }); else t.AddRange(new[] { a, b, c });
+                }
             }
             var m = new Mesh { name = "SW_Column" }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetTriangles(t, 0); m.RecalculateTangents(); m.RecalculateBounds(); return m;
         }
@@ -355,6 +371,8 @@ namespace Skywright
         {
             broken = true; heat = 1f;
             dust.Play();
+            Sfx.Play("ceiling_crack", C, 0.9f);
+            StartCoroutine(SkyOpenSound());
             // 碎块只从洞口远离玩家的那半边落下、往外飘（不砸到玩家头顶，不吓人）
             var away = C - new Vector3(game.standPoint.x, C.y, game.standPoint.z); away.y = 0; float a0 = Mathf.Atan2(away.z, away.x);
             for (int i = 0; i < 16; i++)

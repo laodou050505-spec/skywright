@@ -78,7 +78,7 @@ namespace Skywright
             foreach (var p in pieces) if (p) Destroy(p.gameObject);
             pieces.Clear();
             foreach (Transform c in frozenRoot.transform) if (c.name != "Platform") Destroy(c.gameObject);
-            sunk = 0; fallenCount = 0; settledFor = 0; Settled = false;
+            sunk = 0; fallenCount = 0; settledFor = 0; Settled = false; lastFall = -10f;
             frozenRoot.isKinematic = true;
             baseTop0 = tableTop + RimHeight + 0.005f;
             frozenRoot.transform.SetPositionAndRotation(new Vector3(well.position.x, baseTop0, well.position.z), well.rotation);
@@ -92,9 +92,14 @@ namespace Skywright
             p.onFallen = OnPieceFallen;
         }
 
+        float lastFall = -10f;
+        /// <summary>掉块扣命：2 秒内接连掉下去的算同一次倒塌，只扣一盏火（一次意外不至于直接结束）</summary>
         void OnPieceFallen(Piece p)
         {
             pieces.Remove(p);
+            bool sameCollapse = Time.time - lastFall < 2f;
+            lastFall = Time.time;
+            if (sameCollapse) { Debug.Log("[SW] 同一次倒塌，不重复扣命"); return; }
             fallenCount++;
             onFallen?.Invoke(p);
         }
@@ -122,6 +127,9 @@ namespace Skywright
         }
 
         /// <summary>井壁：一圈看不见的静态碰撞体，从石圈顶往下 3 m。塔在里面沉，任何块都穿不过石圈。</summary>
+        /// <summary>井壁碰撞体（测试机器人复制进独立物理场景用）</summary>
+        public IEnumerable<Collider> WallColliders { get { var w = transform.Find("WellWall"); return w ? w.GetComponentsInChildren<Collider>() : new Collider[0]; } }
+
         void BuildWellWall()
         {
             if (transform.Find("WellWall")) return;
@@ -206,6 +214,52 @@ namespace Skywright
                 var p = live[i];
                 if (i >= G.dynamicCount || p.WorldBounds().min.y < tableTop + G.freezeAboveTable) FreezePiece(p);
             }
+        }
+
+        /// <summary>善咒·冻结：最上面 n 块会动且已落定的块立刻并进塔身；返回冻结了几块</summary>
+        public int FreezeTop(int n)
+        {
+            var live = new List<Piece>();
+            foreach (var p in pieces) if (p && p.rb && p.state is PieceState.Placed or PieceState.Falling) live.Add(p);
+            live.Sort((a, b) => b.WorldBounds().max.y.CompareTo(a.WorldBounds().max.y));
+            int k = 0;
+            foreach (var p in live) { if (k >= n) break; p.state = PieceState.Placed; FreezePiece(p); k++; }
+            return k;
+        }
+
+        /// <summary>善咒·扶正：会动的块在 1.2 秒内绕自身中心转回最近的直角朝向（期间改成运动学，结束再放开）</summary>
+        public bool Straighten()
+        {
+            var list = new List<Piece>();
+            foreach (var p in pieces) if (p && p.rb && !p.rb.isKinematic && p.state is PieceState.Placed or PieceState.Falling) list.Add(p);
+            if (list.Count == 0) return false;
+            StartCoroutine(StraightenCo(list));
+            return true;
+        }
+
+        System.Collections.IEnumerator StraightenCo(List<Piece> list)
+        {
+            var from = new List<(Piece, Quaternion, Quaternion, Vector3)>();
+            foreach (var p in list)
+            {
+                var target = Grabber.SnapRot(p.transform.rotation, Frame, out _);
+                from.Add((p, p.transform.rotation, target, p.Center));
+                p.rb.isKinematic = true;
+            }
+            float t = 0;
+            while (t < 1.2f)
+            {
+                t += Time.deltaTime; float k = Mathf.SmoothStep(0, 1, t / 1.2f);
+                foreach (var (p, r0, r1, c) in from)
+                {
+                    if (!p || !p.rb) continue;
+                    var r = Quaternion.Slerp(r0, r1, k);
+                    var off = r * (p.def.size * (Grid.U * 0.5f));
+                    p.rb.MoveRotation(r); p.rb.MovePosition(c - off + Vector3.up * 0.002f * k);
+                }
+                yield return null;
+            }
+            foreach (var (p, _, _, _) in from) if (p && p.rb) { p.rb.isKinematic = false; p.rb.linearVelocity = Vector3.zero; p.rb.angularVelocity = Vector3.zero; p.settledFor = 0; }
         }
 
         void FreezePiece(Piece p)

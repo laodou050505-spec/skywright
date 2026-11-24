@@ -1,0 +1,206 @@
+// 实物化界面零件（古希腊神话风格，规范第 6 条：忌玻璃卡片 / 发光描边 / 居中堆标签）：
+//   LocText —— 刻在石头上的金字（按语言换字体：中文思源宋体、英文 Cinzel），语言切换时自动重画；
+//   Tablet —— 大理石小石板按钮：金色细边框 + 金字（+ 可选图标）。看着它或手靠近 = 高亮（边框变亮、石板往外挪 4 mm）；
+//             捏 = 按下（石板往里压 6 mm 再弹回 + 铜钟声）。同一时刻只有一个按钮高亮（规范第 4 条）。
+//   Slab   —— 不能按的大理石牌（标题、结算、提示）。
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+
+namespace Skywright
+{
+    public static class UIKit
+    {
+        static Material marble, marbleDim, goldEdge, goldGlow;
+        public static Material Marble
+        {
+            get
+            {
+                if (marble) return marble;
+                marble = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "SW_UIMarble" };
+                marble.SetColor("_BaseColor", new Color(0.93f, 0.9f, 0.84f)); marble.SetFloat("_Smoothness", 0.45f);
+                var A = PropArt.I;
+                if (A && A.marbleTile) { marble.SetTexture("_BaseMap", A.marbleTile); marble.SetTexture("_BumpMap", A.marbleTileN); marble.EnableKeyword("_NORMALMAP"); marble.SetFloat("_BumpScale", 0.4f); marble.mainTextureScale = new Vector2(0.6f, 0.6f); }
+                return marble;
+            }
+        }
+        public static Material MarbleDim { get { if (!marbleDim) { marbleDim = new Material(Marble) { name = "SW_UIMarbleDim" }; marbleDim.SetColor("_BaseColor", new Color(0.55f, 0.53f, 0.5f)); } return marbleDim; } }
+        public static Material Gold
+        {
+            get
+            {
+                if (goldEdge) return goldEdge;
+                goldEdge = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "SW_UIGold" };
+                goldEdge.SetColor("_BaseColor", new Color(1f, 0.82f, 0.48f)); goldEdge.SetFloat("_Metallic", 1f); goldEdge.SetFloat("_Smoothness", 0.78f);
+                goldEdge.EnableKeyword("_EMISSION"); goldEdge.SetColor("_EmissionColor", Color.black);
+                return goldEdge;
+            }
+        }
+        public static Material GoldGlow
+        {
+            get
+            {
+                if (goldGlow) return goldGlow;
+                goldGlow = new Material(Gold) { name = "SW_UIGoldGlow" }; goldGlow.SetColor("_EmissionColor", new Color(0.9f, 0.6f, 0.22f));
+                return goldGlow;
+            }
+        }
+
+        public static GameObject Box(Transform parent, string name, Vector3 pos, Vector3 size, Material m)
+        {
+            var g = GameObject.CreatePrimitive(PrimitiveType.Cube); g.name = name; Object.Destroy(g.GetComponent<Collider>());
+            g.transform.SetParent(parent, false); g.transform.localPosition = pos; g.transform.localScale = size;
+            g.GetComponent<Renderer>().sharedMaterial = m;
+            return g;
+        }
+
+        /// <summary>石板上的金字（文字在石板前表面 1 mm 处，朝 -z，也就是朝玩家）</summary>
+        public static LocText Text(Transform parent, string zh, Vector3 pos, float size, float width = 0.3f, TextAlignmentOptions align = TextAlignmentOptions.Center, bool brand = false)
+        {
+            var g = new GameObject("Text"); g.transform.SetParent(parent, false); g.transform.localPosition = pos;
+            var t = g.AddComponent<TextMeshPro>();
+            t.rectTransform.sizeDelta = new Vector2(width, size * 3f);
+            t.alignment = align; t.enableWordWrapping = true; t.overflowMode = TextOverflowModes.Overflow;
+            var lt = g.AddComponent<LocText>(); lt.tmp = t; lt.key = zh; lt.size = size; lt.brand = brand; lt.Apply();
+            return lt;
+        }
+
+        /// <summary>金字材质：金色字面 + 深铜描边 + 轻微浮雕（TMP 的 Bevel）</summary>
+        public static void Engrave(TMP_Text t)
+        {
+            var m = t.fontMaterial;
+            m.SetColor("_FaceColor", new Color(1f, 0.84f, 0.5f));
+            m.SetFloat("_OutlineWidth", 0.12f); m.SetColor("_OutlineColor", new Color(0.32f, 0.2f, 0.08f));
+            m.EnableKeyword("BEVEL_ON"); m.SetFloat("_Bevel", 0.4f); m.SetFloat("_BevelWidth", 0.2f); m.SetFloat("_BevelOffset", 0f);
+            m.SetFloat("_LightAngle", 2.5f); m.SetColor("_SpecularColor", new Color(1f, 0.95f, 0.8f)); m.SetFloat("_SpecularPower", 2.5f); m.SetFloat("_Reflectivity", 10f);
+        }
+    }
+
+    /// <summary>按语言自动换字和字体</summary>
+    public class LocText : MonoBehaviour
+    {
+        public TextMeshPro tmp; public string key; public float size; public bool brand; public object[] args;
+        public string keyEn;   // 直接给好的英文（关卡名这种不在文本表里的）
+        public Color color = new(1f, 0.84f, 0.5f);
+        void OnEnable() { Loc.Changed += Apply; if (tmp) Apply(); }
+        void OnDisable() { Loc.Changed -= Apply; }
+        public void Set(string zh, params object[] a) { key = zh; args = a; Apply(); }
+        public void Apply()
+        {
+            if (!tmp) return;
+            var ui = UIArt.I;
+            string s = Loc.En && !string.IsNullOrEmpty(keyEn) ? keyEn : (args != null && args.Length > 0 ? Loc.F(key, args) : Loc.T(key));
+            bool en = Loc.En;
+            if (ui) tmp.font = brand ? (en ? ui.fontBrandEn : ui.fontBrandZh) : (en ? ui.fontEn : ui.fontZh);
+            tmp.text = en && !brand ? s.ToUpperInvariant() : s;    // 英文用 Cinzel 全大写（罗马碑刻）
+            tmp.fontSize = size * (en && !brand ? 0.82f : 1f) * 10f;   // TMP 3D 文字：fontSize 10 ≈ 1 米字高的 1/10
+            tmp.characterSpacing = en && !brand ? 8f : 2f;
+            tmp.color = color;
+            if (!brand) UIKit.Engrave(tmp);
+        }
+    }
+
+    /// <summary>大理石小石板按钮</summary>
+    public class Tablet : MonoBehaviour
+    {
+        public static readonly List<Tablet> All = new();
+        public System.Action onPress;
+        public bool locked, directOnly;
+        public Vector2 size;
+        public LocText label;
+        Transform face; Renderer frameR; Vector3 rest; float hover, press;
+        public bool Hovered { get; set; }
+
+        public static Tablet Make(Transform parent, string zh, Vector3 pos, Vector2 size, System.Action onPress, Texture icon = null, float textSize = 0.028f)
+        {
+            var g = new GameObject("Tablet_" + zh); g.transform.SetParent(parent, false); g.transform.localPosition = pos;
+            var t = g.AddComponent<Tablet>(); t.onPress = onPress; t.size = size;
+            t.face = new GameObject("face").transform; t.face.SetParent(g.transform, false);
+            UIKit.Box(t.face, "stone", new Vector3(0, 0, 0.006f), new Vector3(size.x, size.y, 0.012f), UIKit.Marble);
+            // 金色细边框（四条）
+            float e = 0.0025f, z = -0.0005f;
+            var fr = new GameObject("frame").transform; fr.SetParent(t.face, false);
+            UIKit.Box(fr, "t", new Vector3(0, size.y / 2 - 0.006f, z), new Vector3(size.x - 0.012f, e, 0.002f), UIKit.Gold);
+            UIKit.Box(fr, "b", new Vector3(0, -size.y / 2 + 0.006f, z), new Vector3(size.x - 0.012f, e, 0.002f), UIKit.Gold);
+            UIKit.Box(fr, "l", new Vector3(-size.x / 2 + 0.006f, 0, z), new Vector3(e, size.y - 0.012f, 0.002f), UIKit.Gold);
+            UIKit.Box(fr, "r", new Vector3(size.x / 2 - 0.006f, 0, z), new Vector3(e, size.y - 0.012f, 0.002f), UIKit.Gold);
+            t.frameR = fr.GetChild(0).GetComponent<Renderer>();
+            float tx = 0;
+            if (icon)
+            {
+                var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(q.GetComponent<Collider>()); q.name = "icon";
+                q.transform.SetParent(t.face, false); q.transform.localPosition = new Vector3(-size.x / 2 + size.y * 0.55f, 0, -0.001f); q.transform.localScale = Vector3.one * size.y * 0.62f;
+                var m = new Material(Shader.Find("Universal Render Pipeline/Lit")); m.SetTexture("_BaseMap", icon); m.SetColor("_BaseColor", new Color(1f, 0.82f, 0.48f));
+                m.SetFloat("_Metallic", 1f); m.SetFloat("_Smoothness", 0.75f); m.SetFloat("_AlphaClip", 1); m.SetFloat("_Cutoff", 0.4f); m.EnableKeyword("_ALPHATEST_ON");
+                q.GetComponent<Renderer>().sharedMaterial = m;
+                tx = size.y * 0.4f;
+            }
+            if (!string.IsNullOrEmpty(zh)) t.label = UIKit.Text(t.face, zh, new Vector3(tx, 0, -0.0012f), textSize, size.x - 0.02f - tx * 2);
+            t.rest = t.face.localPosition;
+            All.Add(t);
+            return t;
+        }
+
+        void OnDestroy() { All.Remove(this); }
+
+        public void Press()
+        {
+            if (locked) { Sfx.Play("ui_hover", transform.position, 0.6f, 0.7f); return; }
+            press = 1f; Sfx.Play("ui_confirm", transform.position, 0.8f);
+            onPress?.Invoke();
+        }
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            hover = Mathf.MoveTowards(hover, Hovered && !locked ? 1f : 0f, dt * 6f);
+            press = Mathf.MoveTowards(press, 0f, dt * 4f);
+            face.localPosition = rest + new Vector3(0, 0, -0.004f * hover + 0.006f * Mathf.Sin(press * Mathf.PI));
+            foreach (Transform c in face.Find("frame")) c.GetComponent<Renderer>().sharedMaterial = hover > 0.5f ? UIKit.GoldGlow : UIKit.Gold;
+            var stone = face.Find("stone").GetComponent<Renderer>(); var want = locked ? UIKit.MarbleDim : UIKit.Marble; if (stone.sharedMaterial != want) stone.sharedMaterial = want;
+            if (label) label.tmp.alpha = locked ? 0.45f : 1f;
+        }
+    }
+
+    /// <summary>
+    /// 界面指点：每帧选出唯一一个高亮的石板（手靠近优先，其次眼睛 / 头朝向），捏合就按下。
+    /// 手在 6 cm 内捏 = 直接按；眼睛看着（≤ 5°，没有眼动时头朝向 ≤ 7°）+ 任一手捏 = 隔空按（局内按钮 directOnly 只能直接按，避免和捏碎块冲突）。
+    /// </summary>
+    public class UIPointer : MonoBehaviour
+    {
+        public HandInput input; public Grabber grabber;
+        public Tablet Hovered { get; private set; }
+        void Update()
+        {
+            if (!input) return;
+            Tablet best = null; float bestS = float.MaxValue; bool bestDirect = false;
+            foreach (var t in Tablet.All)
+            {
+                if (!t || !t.isActiveAndEnabled) continue;
+                var c = t.transform.position;
+                for (int s = 0; s < 2; s++)
+                {
+                    var h = input.hands[s]; if (!h.tracked) continue;
+                    float d = Vector3.Distance(h.pinchPoint, c) - Mathf.Max(t.size.x, t.size.y) * 0.4f;
+                    if (d < 0.06f && d < bestS) { bestS = d; best = t; bestDirect = true; }
+                }
+                if (!bestDirect && !t.directOnly)
+                {
+                    var g = input.Gaze; float lim = input.EyeTracked ? 5f : 7f;
+                    float ang = Vector3.Angle(g.direction, c - g.origin) - Mathf.Rad2Deg * Mathf.Atan2(Mathf.Max(t.size.x, t.size.y) * 0.5f, Vector3.Distance(g.origin, c));
+                    if (ang < lim && 10f + ang < bestS) { bestS = 10f + ang; best = t; }
+                }
+            }
+            foreach (var t in Tablet.All) if (t) t.Hovered = t == best;
+            if (best != Hovered && best) Sfx.Play("ui_hover", best.transform.position, 0.35f);
+            Hovered = best;
+            if (!best) return;
+            for (int s = 0; s < 2; s++)
+            {
+                if (!input.pinchDown[s] || !input.hands[s].tracked || (grabber && grabber.Held(s))) continue;
+                bool near = Vector3.Distance(input.hands[s].pinchPoint, best.transform.position) - Mathf.Max(best.size.x, best.size.y) * 0.4f < 0.06f;
+                if (near || !best.directOnly) { best.Press(); return; }
+            }
+        }
+    }
+}

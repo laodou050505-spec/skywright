@@ -81,6 +81,16 @@ namespace Skywright
             onSpawn?.Invoke(current);
         }
 
+        /// <summary>善咒·换块：云口当前这块（没拿在手里的）化成云散掉，换成预告的下一块</summary>
+        public bool SwapCurrent()
+        {
+            if (!current || current.state == PieceState.Held || !preview) return false;
+            Sfx.Play("spawn", current.Center, 0.7f);
+            Destroy(current.gameObject); current = null; spawned--;
+            Spawn();
+            return true;
+        }
+
         /// <summary>超时：落到塔顶范围内随机一点（朝向吸到格子）</summary>
         public void AutoDrop(Piece p)
         {

@@ -5,7 +5,7 @@ using UnityEngine.XR;
 
 namespace Skywright
 {
-    public enum GameState { Playing, Holding, Burst, Won, Lost }
+    public enum GameState { Menu, Playing, Holding, Burst, Won, Lost }
 
     [DefaultExecutionOrder(30)]
     public class SkyGame : MonoBehaviour
@@ -30,11 +30,24 @@ namespace Skywright
         public float hold;
         public LevelDef Level { get; private set; }
         public float Progress => Level == null ? 0 : tower.Height / Level.targetHeight;
-        public int LivesLeft => Mathf.Max(0, G.lives - tower.fallenCount);
+        public int LivesLeft => Mathf.Max(0, (TestLives > 0 ? TestLives : G.lives) - tower.fallenCount - carriedFallen);
+        /// <summary>测试用的临时命数（不写回 GameTuning 资源；进入运行时清零）</summary>
+        public static int TestLives;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void ResetStatics() { TestLives = 0; }
+        int carriedFallen;
+        public bool Ready { get; private set; }
+        public bool Endless { get; private set; }
+        public int EndlessStage { get; private set; }
+        /// <summary>章节天空：闯关 1～4 晨光、5～8 黄昏、9～12 星夜；无尽按层数往上换</summary>
+        public int SkyChapter => Endless ? Mathf.Min(EndlessStage, 2) : Mathf.Clamp(levelIndex / 4, 0, 2);
+        /// <summary>本关放稳过的金球数（无尽计分用）</summary>
+        public int GoldPlaced { get { int n = 0; foreach (var p in tower.pieces) if (p && p.mat == Mat.Gold && p.state is PieceState.Placed or PieceState.Frozen) n++; return n; } }
+        public System.Action onLevelStarted;
         public System.Action<GameState> onState;
 
         Transform ruler, slider, targetMark, roomRoot;
         Scenery scenery;
+        public Wind wind; public Spells spells;
         readonly Transform[] lamps = new Transform[3];
         GameTuning G => GameTuning.I;
 
@@ -45,17 +58,29 @@ namespace Skywright
                 var tpd = head.GetComponent<UnityEngine.InputSystem.XR.TrackedPoseDriver>();
                 if (tpd) tpd.enabled = false;
                 head.transform.SetPositionAndRotation(standPoint + Vector3.up * simHeadHeight, Quaternion.LookRotation(new Vector3(0, -0.9f, 1f)));
+                simHead = head.transform;
                 BuildEditorRoom();
             }
+            if (PlayerPrefs.HasKey("sw_ceiling")) ceiling = PlayerPrefs.GetFloat("sw_ceiling");
             BuildRoomColliders();
             var toWell = wellCenter - head.transform.position; toWell.y = 0;
             var facing = Quaternion.LookRotation(toWell.sqrMagnitude > 1e-4f ? toWell.normalized : Vector3.forward, Vector3.up);
             tower.Build(new Vector3(wellCenter.x, tableTop, wellCenter.z), facing, tableTop, TopTarget());
             PlaceMouth(facing);
             if (PropArt.I) { scenery = gameObject.AddComponent<Scenery>(); scenery.Build(this, facing); gameObject.AddComponent<SkyBreak>().Build(this); }
+            wind = gameObject.AddComponent<Wind>(); wind.Build(this);
+            spells = gameObject.AddComponent<Spells>(); spells.Build(this, scenery ? scenery.RulerRoot : null);
             if (!scenery || !scenery.slider) BuildRuler(facing);
             tower.onFallen += _ => UpdateLamps();
-            StartLevel(levelIndex);
+            flow = gameObject.AddComponent<GameFlow>(); flow.Build(this, facing);
+            grabber.onGrabbed += p => Sfx.Play("pickup", p.Center, 0.7f);
+            grabber.onSnapClick += p => Sfx.Play("snap_click", p.Center, 0.6f);
+            grabber.onDropped += p => Sfx.Play("release", p.Center, 0.5f);
+            spawner.onSpawn += p => Sfx.Play("spawn", p.Center, 0.6f);
+            tower.onBurstRise += () => Sfx.Play("burst_rise", tower.Center, 1f);
+            Sfx.Music("music_play", 0.7f);
+            EnterMenu();
+            Ready = true;
         }
 
         public float TopTarget()
@@ -71,24 +96,85 @@ namespace Skywright
             spawner.mouth.SetPositionAndRotation(new Vector3(wellCenter.x, 0, wellCenter.z) + left * 0.30f + toPlayer * 0.12f + Vector3.up * (TopTarget() + 0.08f), facing);
         }
 
-        public void StartLevel(int i)
+        public GameFlow flow;
+
+        /// <summary>回到菜单：停掉出块、清掉塔，塔井里空着（标题页的小螺旋塔由 GameFlow 摆）</summary>
+        public void EnterMenu()
         {
             StopAllCoroutines();
-            levelIndex = Mathf.Clamp(i, 0, Levels.All.Count - 1);
-            Level = Levels.Get(levelIndex);
+            spawner.Clear();
+            tower.EndBurst(); tower.ResetTower();
+            Endless = false; carriedFallen = 0; hold = 0;
+            SetState(GameState.Menu);
+            UpdateLamps();
+        }
+
+        public void StartLevel(int i) { Endless = false; carriedFallen = 0; Begin(Levels.Get(Mathf.Clamp(i, 0, Levels.All.Count - 1)), Mathf.Clamp(i, 0, Levels.All.Count - 1)); }
+
+        /// <summary>无尽模式第 stage 层：目标逐层升高；掉块数跨层累计（一共 3 条命）</summary>
+        public void StartEndless(int stage, int fallenSoFar)
+        {
+            Endless = true; EndlessStage = stage; carriedFallen = fallenSoFar;
+            Begin(Levels.Endless(stage), levelIndex);
+        }
+
+        /// <summary>设置页调天花板高度（读不到扫描时用）：存下来，下次启动也用</summary>
+        public void SetCeiling(float y)
+        {
+            ceiling = Mathf.Clamp(y, tableTop + 0.9f, 3.5f);
+            PlayerPrefs.SetFloat("sw_ceiling", ceiling); PlayerPrefs.Save();
+            Debug.Log($"[SW] 天花板高度 {ceiling:F2} m（重开游戏后标尺 / 破顶按新高度）");
+        }
+
+        void Begin(LevelDef def, int idx)
+        {
+            StopAllCoroutines();
+            levelIndex = idx;
+            Level = def;
             tower.EndBurst();
             tower.topTarget = TopTarget();
             tower.ResetTower();
             spawner.Begin(Level, seed + levelIndex * 101);
+            if (spells) spells.ResetLevel();
             hold = 0; SetState(GameState.Playing);
             UpdateLamps();
+            onLevelStarted?.Invoke();
         }
 
-        void SetState(GameState s) { if (state == s) return; state = s; onState?.Invoke(s); }
+        AudioSource holdSnd;
+        void SetState(GameState s)
+        {
+            if (state == s) return;
+            var prev = state; state = s;
+            // 声音：稳住蓄力（离开稳住就停）、胜负
+            if (s == GameState.Holding) holdSnd = Sfx.Play("hold_charge", tower.Center, 0.8f);
+            else if (prev == GameState.Holding && s != GameState.Burst && holdSnd) holdSnd.Stop();
+            if (s == GameState.Won) Sfx.Play2D("level_win", 0.8f);
+            if (s == GameState.Lost) Sfx.Play2D("level_lose", 0.8f);
+            onState?.Invoke(s);
+        }
 
+        float creakCd;
+        void Creak()
+        {
+            // 塔晃得厉害时木石吱呀（预警），4 秒内不重复
+            if ((creakCd -= Time.deltaTime) > 0 || state is not (GameState.Playing or GameState.Holding)) return;
+            foreach (var p in tower.pieces)
+                if (p && p.rb && !p.rb.isKinematic && p.state == PieceState.Placed && p.rb.angularVelocity.magnitude > 0.7f)
+                { Sfx.Play("tower_creak", p.Center, 0.55f); creakCd = 4f; return; }
+        }
+
+        Transform simHead;
         void Update()
         {
+            // 编辑器里：破顶 / 结算时模拟头慢慢抬起来看塔（真人也会抬头；不抬头的话结算牌在视野外）
+            if (simHead && HandInput.Sim)
+            {
+                var look = state is GameState.Burst or GameState.Won ? new Vector3(0, 0.25f, 1f) : new Vector3(0, -0.9f, 1f);
+                simHead.rotation = Quaternion.Slerp(simHead.rotation, Quaternion.LookRotation(look), 1 - Mathf.Exp(-Time.deltaTime * 1.2f));
+            }
             UpdateRuler();
+            Creak();
             if (state is GameState.Playing or GameState.Holding)
             {
                 if (LivesLeft <= 0) { Lose(); return; }

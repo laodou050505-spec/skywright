@@ -383,11 +383,22 @@ def make_chips(size, seed, erode):
     random.seed(seed * 7919)
     sx, sy, sz = size
     chips = bpy.data.collections.new('chips'); bpy.context.scene.collection.children.link(chips)
-    nchip = int(3 + 3 * erode * (sx * sz) ** 0.5)
-    for i in range(nchip):
+    nchip = int(5 + 6 * erode * (sx * sz) ** 0.5)     # 11-24 用户：要更残缺 → 磕缺数量翻倍、尺寸加大
+    nbig = (1 if erode < 0.7 else 2) if erode > 0 else 0   # 大断茬：每块 1～2 处，落在竖棱或顶角
+    for i in range(nchip + nbig):
+        big = i >= nchip
         bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1)
         for v in bm.verts: v.co *= 1 + 0.35 * noise.noise(v.co * 2.3 + Vector((i * 1.7, seed * 0.37, 0)))
-        r = random.uniform(0.05, 0.13) * erode
+        r = random.uniform(0.08, 0.22) * erode
+        if big:
+            # 大断茬：顶角整块崩掉（顶面只缺一角，中间仍平）或竖棱中段断掉一大块
+            r = random.uniform(0.3, 0.45) * min(1.0, erode + 0.3) * min(1.0, min(sx, sz) / 1.0)
+            x = random.choice([0, sx]); z = random.choice([0, sz])
+            y = sy if random.random() < 0.55 else random.uniform(0.3 * sy, 0.7 * sy)
+            bmesh.ops.transform(bm, matrix=Matrix.Translation(B(x, y, z)) @ Matrix.Diagonal((r * U, r * U * random.uniform(0.7, 1.1), r * U * random.uniform(0.8, 1.3), 1)), verts=bm.verts)
+            me = bpy.data.meshes.new('chip'); bm.to_mesh(me); bm.free()
+            co = bpy.data.objects.new('chip', me); chips.objects.link(co)
+            continue
         # 随机一条竖棱或顶面外沿
         if random.random() < 0.6:
             x = random.choice([0, sx]); z = random.choice([0, sz]); y = random.uniform(0.1, sy - 0.1)

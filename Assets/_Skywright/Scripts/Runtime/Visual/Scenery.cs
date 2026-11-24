@@ -27,6 +27,7 @@ namespace Skywright
         int lives = 3;
         float runeGlow = 0.5f, hideTimer;
         public Transform slider, targetMark;
+        public Transform RulerRoot { get; private set; }
         Transform[] drums; float[] drumK; MeshRenderer[] drumR; Transform rulerCap; Material rulerMarble, rulerGlow, rulerSeam; float rulerTopY;
 
         public static Scenery I { get; private set; }
@@ -182,11 +183,12 @@ namespace Skywright
             // 云团：暖白，偏金的底；只在花环一圈和下方
             for (int k = 0; k < 2; k++)
             {
-                var c = Particles("Clouds" + k, laurelT, A.Glow(A.cloudAtlas ? A.cloudAtlas : A.clouds[k], k == 0 ? new Color(1f, 0.98f, 0.95f, 0.9f) : new Color(1f, 0.9f, 0.75f, 0.75f), 0.12f), 30);
-                if (A.cloudAtlas) { if (k == 0) CloudSheet(c, 4, Puffs, Puffs + 3); else CloudSheet(c, 4, CumulusA, CumulusA + 3); }   // 上层小团云、下层积云垫底
+                // 写实云气（照片质感的烟雾团）：画出来的云在真实房间里像剪纸（用户两次反馈“云很假”）
+                var c = Particles("Clouds" + k, laurelT, A.Glow(A.dustAtlas ? A.dustAtlas : A.clouds[k], k == 0 ? new Color(1.05f, 1.03f, 1f, 0.5f) : new Color(1.1f, 0.95f, 0.75f, 0.4f), 0.2f), 30);
+                if (A.dustAtlas) CloudSheet(c, 2, 2, 3);
                 mouthClouds.Add(c);
                 c.transform.localPosition = new Vector3(0, k == 0 ? -0.012f : -0.027f, 0);   // 挂在花环下，跟着花环升降
-                var mm = c.main; mm.startLifetime = new ParticleSystem.MinMaxCurve(5f, 8f); mm.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.1f);
+                var mm = c.main; mm.startLifetime = new ParticleSystem.MinMaxCurve(5f, 8f); mm.startSize = new ParticleSystem.MinMaxCurve(0.07f, 0.13f);
                 mm.startSpeed = new ParticleSystem.MinMaxCurve(0.002f, 0.006f); mm.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2); mm.prewarm = true;
                 var e = c.emission; e.rateOverTime = 4.5f;
                 var s = c.shape; s.shapeType = ParticleSystemShapeType.Circle; s.radius = 0.075f; s.radiusThickness = 0.6f; s.rotation = new Vector3(-90, 0, 0);
@@ -207,7 +209,7 @@ namespace Skywright
         void Ruler(Quaternion facing)
         {
             var art = PieceArt.I;
-            var r = new GameObject("RulerArt").transform; r.SetParent(root, false);
+            var r = new GameObject("RulerArt").transform; r.SetParent(root, false); RulerRoot = r;
             r.SetPositionAndRotation(wellC + facing * new Vector3(0.30f, 0, -0.04f), facing);
             Transform Piece(Shape s, Vector3 lp)
             {
@@ -244,7 +246,7 @@ namespace Skywright
             {
                 var d = new GameObject("Drum" + i).transform; d.SetParent(r, false); d.localPosition = new Vector3(0, baseY + i * dh, 0);
                 var mg = new GameObject("mesh"); mg.transform.SetParent(d, false);
-                mg.AddComponent<MeshFilter>().sharedMesh = SkyBreak.ColumnMesh(RR, dh - 0.001f, 0.001f, 12, 0.0025f, i * 0.37f);
+                mg.AddComponent<MeshFilter>().sharedMesh = SkyBreak.ColumnMesh(RR, dh - 0.001f, 0.001f, 12, 0.0025f, i * 0.37f, true);   // 封顶截面（不封像空心管）
                 drumR[i] = mg.AddComponent<MeshRenderer>(); drumR[i].sharedMaterial = rulerMarble;
                 var seam = new GameObject("seam"); seam.transform.SetParent(d, false);   // 接缝：略内收的暗缝（真实石柱的鼓石接缝，不用金线——金线一节节像竹子）
                 seam.AddComponent<MeshFilter>().sharedMesh = SkyBreak.ColumnMesh(RR - 0.004f, dh, dh - 0.0018f, 0, 0, 0);
@@ -305,7 +307,7 @@ namespace Skywright
             for (int i = 0; i < 3; i++)
             {
                 bool on = i < n, was = i < lives;
-                if (was && !on && smokes[i]) smokes[i].Play();
+                if (was && !on && smokes[i]) { smokes[i].Play(); Sfx.Play("life_lost", smokes[i].transform.position, 0.8f); }
                 if (on && !flames[i].isPlaying) flames[i].Play();
             }
             lives = n;

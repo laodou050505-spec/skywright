@@ -31,7 +31,8 @@ namespace Skywright.EditorTools
             art.flame = Fx("flame", true); art.mist = Fx("mist", true); art.spark = Fx("spark", true);
             for (int i = 0; i < 4; i++) art.clouds[i] = Fx("cloud" + i, true, max: 512);
             art.cloudAtlas = Fx("cloud_atlas", true, max: 2048); art.dustAtlas = Fx("dust_atlas", true, max: 1024);
-            art.beam = Fx("beam", false, TextureWrapMode.Repeat, 512); art.ring = Fx("ring", true);
+            art.beam = Fx("beam", false, TextureWrapMode.Repeat, 512);
+            art.glyphFreeze = Fx("glyph_freeze", true, max: 256, linear: true); art.glyphStraighten = Fx("glyph_straighten", true, max: 256, linear: true); art.glyphSwap = Fx("glyph_swap", true, max: 256, linear: true); art.ring = Fx("ring", true);
             art.platformAlbedo = Fx("platform_albedo", true, max: 1024); art.platformMs = Fx("platform_ms", true, max: 1024, linear: true);
             art.platformNormal = Fx("platform_normal", true, max: 1024, normal: true);
             art.marbleTile = Fx("marble_tile", false, TextureWrapMode.Mirror, 1024, mirror: true); art.marbleTileN = Fx("marble_tile_n", false, TextureWrapMode.Mirror, 1024, normal: true, mirror: true);

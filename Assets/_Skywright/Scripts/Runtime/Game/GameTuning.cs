@@ -11,7 +11,7 @@ namespace Skywright
         public float hoverTime = 12f;
         [Tooltip("上一块落下后多久吐下一块（秒）")]
         public float spawnDelay = 0.8f;
-        [Tooltip("累计掉多少块就输")]
+        [Tooltip("累计倒塌几次就输（2 秒内接连掉下去的块算同一次倒塌）")]
         public int lives = 3;
 
         [Header("胜利")]
@@ -22,7 +22,7 @@ namespace Skywright
 
         [Header("塔与下沉")]
         [Tooltip("参与真实物理的碎块数（更下面的冻结成一整块）")]
-        public int dynamicCount = 8;
+        public int dynamicCount = 6;
         [Tooltip("塔顶停在 头高 × 这个比例 的高度（胸口）")]
         public float chestRatio = 0.76f;
         [Tooltip("下沉速度（米/秒）")]
@@ -36,6 +36,10 @@ namespace Skywright
         [Header("井口")]
         public float wellRadius = 0.17f;
         public float platformRadius = 0.16f;
+
+        [Header("风")]
+        [Tooltip("风对塔顶附近会动的块的水平加速度（米/秒²），越低处越小")]
+        public float windAccel = 0.3f;
 
         [Header("特殊材质")]
         [Tooltip("气球块抵消多少比例的重力")]

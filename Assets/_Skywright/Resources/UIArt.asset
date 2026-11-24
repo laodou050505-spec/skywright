@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0313980d8f40b40818ef64b9a28670f5, type: 3}
+  m_Name: UIArt
+  m_EditorClassIdentifier: Assembly-CSharp::Skywright.UIArt
+  fontZh: {fileID: 11400000, guid: 5b75d94c71bfe4214ba1624af6efad82, type: 2}
+  fontEn: {fileID: 11400000, guid: f445903bbd950414f8fd5c97dc153cfc, type: 2}
+  fontBrandEn: {fileID: 11400000, guid: 4f5355b3d459942d28fa18a8eb9e72f0, type: 2}
+  fontBrandZh: {fileID: 11400000, guid: 3b58ab1d96bed4920907c867bde16e6a, type: 2}
+  wordmarkZh: {fileID: 2800000, guid: 6a8012b9df9614c26961313c6415b1ea, type: 3}
+  wordmarkZhN: {fileID: 2800000, guid: de74806c08ed74c07a5ce6b28ffd799c, type: 3}
+  wordmarkEn: {fileID: 2800000, guid: 5b169055485d14873aad7309deecfb2c, type: 3}
+  wordmarkEnN: {fileID: 2800000, guid: 26ee8e07945ba4dc58b808ff95603585, type: 3}
+  tripoLogo: {fileID: 2800000, guid: 4f9014d27abf14de59d2cef91eedae4a, type: 3}
+  footprint: {fileID: 2800000, guid: 95fc7d0fc177c423ab8dfc069f293b56, type: 3}
+  globe: {fileID: 2800000, guid: 2b8bf1db6db654a509d566c2ecd4a1a0, type: 3}
