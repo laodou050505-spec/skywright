@@ -30,12 +30,15 @@ MonoBehaviour:
   platformAlbedo: {fileID: 2800000, guid: 5e5008bc96cbe4ca0aeee543f165737d, type: 3}
   platformMs: {fileID: 2800000, guid: 4dc3f3d26b34549e48a8880e2ee3f1f0, type: 3}
   platformNormal: {fileID: 2800000, guid: c3e9d08e531e04a349588fbf94fb7ebe, type: 3}
+  marbleTile: {fileID: 2800000, guid: a73bbfc8183414008b45f29ce5300ac3, type: 3}
+  marbleTileN: {fileID: 2800000, guid: 12d073ed9a9e342dd96027adde04cd1d, type: 3}
   clouds:
   - {fileID: 2800000, guid: 53eea37c09694417995803a962babae5, type: 3}
   - {fileID: 2800000, guid: ce82f371d1b7d447e9a60bc291cca70b, type: 3}
   - {fileID: 2800000, guid: 322bafa3e3fef4340aa79d5007b380c8, type: 3}
   - {fileID: 2800000, guid: dde60a06aaef84884a9ae3818ba56ffd, type: 3}
   cloudAtlas: {fileID: 2800000, guid: b25c7ee41a19a44969120c0f3fbb84ce, type: 3}
+  dustAtlas: {fileID: 2800000, guid: 71058d4088ce1465997fd5826594bed4, type: 3}
   glow: {fileID: 4800000, guid: 84ab4675afbab40018f3d980c14f31af, type: 3}
   rune: {fileID: 4800000, guid: 6e86b285622d34a308b6dff9441f56e3, type: 3}
   occluder: {fileID: 4800000, guid: bfb7822069221436c87baf39f43fa2f5, type: 3}

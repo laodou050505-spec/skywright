@@ -73,3 +73,16 @@ alpha = (v ** 2.2) * streak
 beam = np.stack([np.ones((H, W)), np.ones((H, W)), np.ones((H, W)), alpha], -1)
 Image.fromarray((np.clip(beam, 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, 'beam.png'))
 print('ok')
+# ── 可平铺的大理石（巨柱用，镜像平铺）：同样的纹脉算法，不带嵌饰
+M = 1024
+yy2, xx2 = (np.mgrid[0:M, 0:M].astype(np.float32) + 0.5) / M
+f1 = fbm(M, 6, 5, 3); f2 = fbm(M, 5, 13, 6)
+vein = np.abs(np.sin((xx2 * 2.1 + yy2 * 5.3) * 6 + f1 * 8.0)); vein = np.clip(1 - vein / 0.16, 0, 1) ** 2.2 * (0.35 + 0.65 * f2)
+alb = np.stack([0.90 - 0.06 * f2, 0.87 - 0.06 * f2, 0.80 - 0.07 * f2], -1) * (1 - 0.18 * vein[..., None])
+Image.fromarray((np.clip(alb, 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, 'marble_tile.png'))
+h = fbm(M, 6, 77, 16) * 0.4 + vein * 0.2
+h = np.asarray(Image.fromarray((h / h.max() * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.0)), np.float32) / 255
+gx = np.roll(h, -1, 1) - np.roll(h, 1, 1); gy = np.roll(h, -1, 0) - np.roll(h, 1, 0)
+nx, ny, nz = -gx * 2.0, gy * 2.0, np.ones_like(h); l = np.sqrt(nx * nx + ny * ny + nz * nz)
+Image.fromarray(((np.stack([nx / l, ny / l, nz / l], -1) * 0.5 + 0.5) * 255).astype(np.uint8)).save(os.path.join(OUT, 'marble_tile_n.png'))
+print('marble tile ok')

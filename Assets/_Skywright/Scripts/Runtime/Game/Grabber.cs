@@ -18,6 +18,7 @@ namespace Skywright
         class Grip { public Piece piece; public Vector3 offPos; public Quaternion offRot; public bool snapped; }
         readonly Grip[] grips = { new(), new() };
         GameObject ghost; MeshFilter ghostMf; MeshRenderer ghostMr;
+        Transform dropLine, landRing; Material lineMat, ringMat;   // 落点指示：块底 → 落点的竖直金线 + 落点光环
         public bool Aiming { get; private set; }
         InputTuning T => InputTuning.I;
 
@@ -30,9 +31,19 @@ namespace Skywright
             ghost.transform.SetParent(transform, false);
             ghostMf = ghost.AddComponent<MeshFilter>();
             ghostMr = ghost.AddComponent<MeshRenderer>();
-            ghostMr.sharedMaterial = ghostMat ? ghostMat : DefaultGhostMat();
+            var pa = PropArt.I;
+            ghostMr.sharedMaterial = ghostMat ? ghostMat : pa ? pa.Glow(Texture2D.whiteTexture, new Color(1.0f, 0.78f, 0.4f, 0.26f), 0.5f) : DefaultGhostMat();
             ghostMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             ghost.SetActive(false);
+            if (pa)
+            {
+                lineMat = pa.Glow(pa.beam, new Color(1.6f, 1.1f, 0.5f, 0.8f), 1f);
+                var l = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(l.GetComponent<Collider>()); l.name = "DropLine";
+                dropLine = l.transform; dropLine.SetParent(transform, false); l.GetComponent<Renderer>().sharedMaterial = lineMat; l.SetActive(false);
+                ringMat = pa.Glow(pa.ring, new Color(1.8f, 1.25f, 0.55f, 0.9f), 1f);
+                var r = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(r.GetComponent<Collider>()); r.name = "LandRing";
+                landRing = r.transform; landRing.SetParent(transform, false); r.GetComponent<Renderer>().sharedMaterial = ringMat; r.SetActive(false);
+            }
         }
 
         static Material DefaultGhostMat()
@@ -165,9 +176,26 @@ namespace Skywright
             }
             Aiming = shown;
             ghost.SetActive(shown);
+            if (dropLine) { dropLine.gameObject.SetActive(shown); landRing.gameObject.SetActive(shown); }
             if (!shown) return;
-            ghostMf.sharedMesh = shown.def.mesh;
+            var art = PieceArt.I;
+            ghostMf.sharedMesh = art && art.Has(shown.def.shape) ? art.meshes[(int)shown.def.shape] : shown.def.mesh;
             ghost.transform.SetPositionAndRotation(lp + Vector3.up * 0.001f, lr);
+            if (dropLine)
+            {
+                // 竖直金线：从手里块的底面中心连到落点的顶面中心（正对眼睛的竖条）
+                var b = shown.view ? shown.view.bounds : new Bounds(shown.Center, Vector3.one * 0.05f);
+                var gb = ghostMr.bounds;
+                Vector3 top = new(b.center.x, b.min.y, b.center.z), bot = new(gb.center.x, gb.max.y, gb.center.z);
+                float len = Mathf.Max(0.001f, top.y - bot.y);
+                var cam = Camera.main ? Camera.main.transform.position : top + Vector3.back;
+                var mid = (top + bot) * 0.5f; var toCam = cam - mid; toCam.y = 0;
+                dropLine.SetPositionAndRotation(mid, Quaternion.LookRotation(toCam.sqrMagnitude > 1e-6f ? -toCam.normalized : Vector3.forward, Vector3.up));
+                dropLine.localScale = new Vector3(0.004f, len, 1);
+                float pulse = 0.85f + 0.15f * Mathf.Sin(Time.time * 6f);
+                landRing.SetPositionAndRotation(new Vector3(gb.center.x, gb.min.y + 0.002f, gb.center.z), Quaternion.Euler(90, 0, 0));
+                landRing.localScale = Vector3.one * (Mathf.Max(gb.size.x, gb.size.z) * 1.35f) * pulse;
+            }
         }
 
         /// <summary>把朝向吸到塔格子朝向的 24 种直角朝向里最近的一种</summary>

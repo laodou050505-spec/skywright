@@ -15,7 +15,8 @@ namespace Skywright
         PropArt A => PropArt.I;
         GameTuning G => GameTuning.I;
         Transform root;
-        Material runeMat, gold, bottomMist, beam;
+        Material runeMat, bottomMist, beam;
+        public Material gold, marble;
         MeshRenderer platR;
         Light sun, wellLight;
         Transform laurelT; Vector3 wellC;
@@ -27,9 +28,11 @@ namespace Skywright
         float runeGlow = 0.5f, hideTimer;
         public Transform slider, targetMark;
 
+        public static Scenery I { get; private set; }
+
         public void Build(SkyGame g, Quaternion facing)
         {
-            game = g;
+            game = g; I = this;
             if (!A) { Debug.LogWarning("[SW] 没有 PropArt 资源：先跑菜单 Skywright/Import Prop Art"); return; }
             root = new GameObject("Scenery").transform; root.SetParent(transform, false);
             wellC = new Vector3(g.wellCenter.x, g.tableTop, g.wellCenter.z);
@@ -72,6 +75,7 @@ namespace Skywright
             // 石圈（模型中心在 4.3 格、桌面在 1.2 格）
             var rim = new GameObject("WellRim"); rim.transform.SetParent(w, false); rim.transform.localPosition = new Vector3(-4.3f * U, -1.2f * U, -4.3f * U);
             rim.AddComponent<MeshFilter>().sharedMesh = A.wellrim; rim.AddComponent<MeshRenderer>().sharedMaterial = A.wellrimMat;
+            rim.layer = Layers.Table; rim.AddComponent<MeshCollider>().sharedMesh = A.wellrim;   // 碎块能落在石圈上（只和掉落物碰）
             // 石圈顶面的发光刻铭（一圈两遍）
             runeMat = new Material(A.rune) { mainTexture = A.runes };
             var rr = new GameObject("Runes"); rr.transform.SetParent(w, false);
@@ -80,7 +84,7 @@ namespace Skywright
             // 井身：带凹槽的大理石筒，从石圈下沿一直到 shaftDepth
             var sh = new GameObject("Shaft"); sh.transform.SetParent(w, false);
             sh.AddComponent<MeshFilter>().sharedMesh = FlutedShaft(G.wellRadius, -1.2f * U + 0.002f, -shaftDepth, 24);
-            var marble = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "SW_ShaftMarble" };
+            marble = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "SW_ShaftMarble" };
             marble.SetColor("_BaseColor", new Color(0.66f, 0.61f, 0.54f)); marble.SetFloat("_Smoothness", 0.5f);
             sh.AddComponent<MeshRenderer>().sharedMaterial = marble;
             // 金箍（几道细金带）
@@ -155,6 +159,12 @@ namespace Skywright
                 AddQuad(v, t, a + Vector3.up * top, b + Vector3.up * top, b + Vector3.up * bot, a + Vector3.up * bot, o);
             }
             var mesh = new Mesh { name = "SW_Occluder" }; mesh.SetVertices(v); mesh.SetTriangles(t, 0); mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            // 地面遮挡体：地板以下的虚拟物体（爆发时巨柱的下端等）一律看不见
+            var fl = new GameObject("FloorOccluder"); fl.transform.SetParent(root, false); fl.transform.position = new Vector3(wellC.x, 0.0005f, wellC.z);
+            var fm = new Mesh { name = "SW_FloorOccluder" }; float F = 4f;
+            fm.vertices = new[] { new Vector3(-F, 0, -F), new Vector3(-F, 0, F), new Vector3(F, 0, F), new Vector3(F, 0, -F) }; fm.triangles = new[] { 0, 1, 2, 0, 2, 3 }; fm.RecalculateNormals(); fm.RecalculateBounds();
+            fl.AddComponent<MeshFilter>().sharedMesh = fm;
+            var flr = fl.AddComponent<MeshRenderer>(); flr.sharedMaterial = new Material(A.occluder); flr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; flr.receiveShadows = false;
             var go = new GameObject("TableOccluder"); go.transform.SetParent(root, false); go.transform.position = wellC;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = new Material(A.occluder); r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = false;
@@ -172,7 +182,8 @@ namespace Skywright
             for (int k = 0; k < 2; k++)
             {
                 var c = Particles("Clouds" + k, laurelT, A.Glow(A.cloudAtlas ? A.cloudAtlas : A.clouds[k], k == 0 ? new Color(1f, 0.98f, 0.95f, 0.9f) : new Color(1f, 0.9f, 0.75f, 0.75f), 0.12f), 30);
-                if (A.cloudAtlas) CloudSheet(c);
+                if (A.cloudAtlas) { if (k == 0) CloudSheet(c, 4, Puffs, Puffs + 3); else CloudSheet(c, 4, CumulusA, CumulusA + 3); }   // 上层小团云、下层积云垫底
+                mouthClouds.Add(c);
                 c.transform.localPosition = new Vector3(0, k == 0 ? -0.012f : -0.027f, 0);   // 挂在花环下，跟着花环升降
                 var mm = c.main; mm.startLifetime = new ParticleSystem.MinMaxCurve(5f, 8f); mm.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.1f);
                 mm.startSpeed = new ParticleSystem.MinMaxCurve(0.002f, 0.006f); mm.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2); mm.prewarm = true;
@@ -314,10 +325,10 @@ namespace Skywright
             {
                 hideTimer = 0.25f;
                 float floorY = wellC.y - shaftDepth + 0.03f;
-                bool all = game.tower.Bursting; float sky = game.ceiling + 2.5f;   // 爆发时冲进天空 2.5 m 以上的不画（不然会悬在洞里）
+                bool all = game.tower.Bursting;   // 爆发后整座塔留在原地（塔尖伸出天花板），全画；遮挡体负责藏住天花板外 / 地板下的部分
                 foreach (var p in game.tower.pieces)
-                    if (p && p.view) p.view.enabled = all ? p.view.bounds.min.y < sky : p.view.bounds.max.y > floorY;
-                if (platR) { bool on = all ? platR.bounds.min.y < sky : platR.bounds.max.y > floorY; foreach (var r in platR.GetComponentsInChildren<Renderer>()) r.enabled = on; }
+                    if (p && p.view) p.view.enabled = all || p.view.bounds.max.y > floorY;
+                if (platR) { bool on = all || platR.bounds.max.y > floorY; foreach (var r in platR.GetComponentsInChildren<Renderer>()) r.enabled = on; }
             }
         }
 
@@ -330,7 +341,7 @@ namespace Skywright
         }
 
         /// <summary>绕 y 轴旋转一条截面线（点 = (半径, 高)）。faceUp ≠ 0 时法线朝它，否则朝轴心（井内）。u 沿圆周（repeat 遍），v 沿截面。</summary>
-        static Mesh Lathe(string name, Vector2[] prof, int seg, Vector3 faceUp, float repeat, bool flipV)
+        public static Mesh Lathe(string name, Vector2[] prof, int seg, Vector3 faceUp, float repeat, bool flipV)
         {
             var v = new System.Collections.Generic.List<Vector3>(); var n = new System.Collections.Generic.List<Vector3>(); var uv = new System.Collections.Generic.List<Vector2>(); var t = new System.Collections.Generic.List<int>();
             int rows = prof.Length;
@@ -356,7 +367,7 @@ namespace Skywright
         }
 
         /// <summary>井身：内壁朝里，flutes 道竖凹槽（向外凹，不占井内空间）</summary>
-        static Mesh FlutedShaft(float r, float yTop, float yBot, int flutes)
+        public static Mesh FlutedShaft(float r, float yTop, float yBot, int flutes)
         {
             int per = 8, seg = flutes * per;
             var v = new System.Collections.Generic.List<Vector3>(); var n = new System.Collections.Generic.List<Vector3>(); var t = new System.Collections.Generic.List<int>();
@@ -425,11 +436,19 @@ namespace Skywright
             return ps;
         }
 
-        /// <summary>粒子用 2×2 云图集，每颗随机一朵</summary>
-        public static void CloudSheet(ParticleSystem ps)
+        /// <summary>粒子用图集里的第 from～to 格（含），每颗随机一朵</summary>
+        public static void CloudSheet(ParticleSystem ps, int tiles = 4, int from = 0, int to = 15)
         {
-            var ts = ps.textureSheetAnimation; ts.enabled = true; ts.mode = ParticleSystemAnimationMode.Grid; ts.numTilesX = 2; ts.numTilesY = 2;
-            ts.frameOverTime = new ParticleSystem.MinMaxCurve(0f); ts.startFrame = new ParticleSystem.MinMaxCurve(0f, 3.999f); ts.cycleCount = 1;
+            var ts = ps.textureSheetAnimation; ts.enabled = true; ts.mode = ParticleSystemAnimationMode.Grid; ts.numTilesX = tiles; ts.numTilesY = tiles;
+            ts.frameOverTime = new ParticleSystem.MinMaxCurve(0f); ts.startFrame = new ParticleSystem.MinMaxCurve(from, to + 0.999f); ts.cycleCount = 1;
+        }
+        public const int CumulusA = 0, Wispy = 4, Towering = 8, Puffs = 12;
+
+        readonly System.Collections.Generic.List<ParticleSystem> mouthClouds = new();
+        /// <summary>章节换色：云口的云跟着天空走（晨光暖白、黄昏玫瑰金、星夜银蓝）</summary>
+        public void TintClouds(Color a, Color b)
+        {
+            foreach (var c in mouthClouds) { var m = c.main; m.startColor = new ParticleSystem.MinMaxGradient(a, b); }
         }
 
         public static void FadeInOut(ParticleSystem ps, float edge = 0.2f)

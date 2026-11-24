@@ -246,24 +246,38 @@ namespace Skywright
         bool burst;
         public bool Bursting => burst;
 
+        /// <summary>爆发进度：0 = 蓄力下蹲，0～1 = 往上顶的过程，1 = 停住（塔留在原地，塔尖伸出天花板）</summary>
+        public float BurstRise { get; private set; }
+        public float BurstPierce = 0.45f;   // 塔尖最后伸出天花板多少米
+        public System.Action onBurstRise;   // 开始往上顶的那一刻（破土）
+
         public System.Collections.IEnumerator Burst(float ceilingY)
         {
-            burst = true;
+            burst = true; BurstRise = 0;
             foreach (var p in pieces.ToArray())
                 if (p && p.state is PieceState.Placed or PieceState.Falling) FreezePiece(p);
-            // 预备动作：先往下沉 2.5 cm
+            // 蓄力：先往下沉 2.5 cm
             Vector3 start = frozenRoot.position;
             float t = 0;
             while (t < 0.9f) { t += Time.deltaTime; frozenRoot.MovePosition(start + Vector3.down * (0.025f * Mathf.SmoothStep(0, 1, t / 0.9f))); yield return null; }
-            // 爆发：行程 = 当前塔顶到天花板 + 冲出去 1 m，1.2 秒，先慢后快
-            float travel = (ceilingY - TopY) + sunk + 4.0f;   // 冲出天花板再飞 4 m，消失在天空里
-            Vector3 low = frozenRoot.position; t = 0;
-            while (t < 1.2f)
+            // 往上顶：整座塔（连同井里沉下去的部分）被下面的巨柱顶出来，塔尖顶破天花板后再伸出 BurstPierce 停住。
+            // 起步猛、越往上越慢（像被一股力推上去），最后回弹 1.5 cm 落定。
+            Vector3 low = frozenRoot.position;
+            // 塔尖只顶破天花板一点（矮塔 6 cm、高塔最多 15 cm）：搭的建筑大部分留在屋里看得见
+            BurstPierce = Mathf.Clamp(Height * 0.35f, 0.06f, 0.15f);
+            float travel = Mathf.Max(0.2f, ceilingY + BurstPierce - TopY);
+            onBurstRise?.Invoke();
+            const float T = 2.4f; t = 0;
+            while (t < T)
             {
-                t += Time.deltaTime; float k = Mathf.Clamp01(t / 1.2f);
-                frozenRoot.MovePosition(low + Vector3.up * (travel * k * k));
+                t += Time.deltaTime; float k = Mathf.Clamp01(t / T);
+                float f = 1f - Mathf.Pow(1f - k, 2.6f);
+                f += 0.012f / travel * Mathf.Sin(Mathf.Clamp01((k - 0.75f) / 0.25f) * Mathf.PI);   // 末尾回弹
+                BurstRise = k;
+                frozenRoot.MovePosition(low + Vector3.up * (travel * f));
                 yield return null;
             }
+            BurstRise = 1;
         }
 
         public void EndBurst() { burst = false; }

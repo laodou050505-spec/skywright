@@ -40,3 +40,34 @@ namespace Skywright
         }
     }
 }
+
+namespace Skywright
+{
+    /// <summary>编辑器自查：机器人第 n 次把块拿到井口上方（落点指示亮起）时，拍玩家视角 + 近景</summary>
+    public class AimShot : MonoBehaviour
+    {
+        public SkyGame game; public string dir; public int skip; public bool done; int seen; bool was; float t;
+        public static AimShot Launch(string dir, int skip = 1)
+        {
+            var g = FindAnyObjectByType<SkyGame>();
+            var a = g.gameObject.AddComponent<AimShot>(); a.game = g; a.dir = dir; a.skip = skip; return a;
+        }
+        void LateUpdate()
+        {
+            if (done) return;
+            bool aim = game.grabber.Aiming;
+            if (aim && !was) { seen++; t = 0; }
+            was = aim;
+            if (!aim || seen <= skip) return;
+            t += Time.deltaTime; if (t < 0.25f) return;
+            Shots.Save(game.head, $"{dir}/aim_player.png", 1400, 1000);
+            var c = new GameObject("__aim").AddComponent<Camera>(); c.enabled = false; c.nearClipPlane = 0.01f; c.fieldOfView = 40;
+            c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = new Color(0, 0, 0, 0);
+            c.gameObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>().renderPostProcessing = false;
+            var w = new Vector3(game.wellCenter.x, game.tableTop, game.wellCenter.z);
+            c.transform.position = w + new Vector3(-0.35f, 0.45f, -0.45f); c.transform.LookAt(w + new Vector3(0, 0.2f, 0));
+            Shots.Save(c, $"{dir}/aim_side.png", 1400, 1000);
+            Destroy(c.gameObject); done = true;
+        }
+    }
+}

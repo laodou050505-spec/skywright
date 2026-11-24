@@ -13,15 +13,19 @@ namespace Skywright
     public class SkyBreak : MonoBehaviour
     {
         public SkyGame game;
-        public float holeRadius = 0.42f;
+        public float holeRadius = 0.6f;   // 顶开的口子（用户：可以大一点）
         PropArt A => PropArt.I;
         Transform root;
         Material skyMat, occMat, crackMat, shaftMat, shockMat;
         Transform plaster, shock;
-        ParticleSystem clouds, debris, dust, fallMotes;
+        ParticleSystem clouds, dust, fallMotes;
         float open, warn, heat, shaftK, shockT = -1, cloudSpin;
         bool broken;
-        GameState last;
+        Material groundCrackMat, chunkPlaster, chunkMarble, columnMat;
+        Transform column; ParticleSystem groundDust;
+        float groundHeat;
+        readonly System.Collections.Generic.List<Rigidbody> chunks = new();
+        GameState last; int lastLevel = -1;
         Vector3 C;   // 洞中心（天花板平面上）
 
         public static float Edge(float a) => 1f + 0.09f * Mathf.Sin(5f * a + 1.3f) + 0.05f * Mathf.Sin(11f * a + 0.4f) + 0.02f * Mathf.Sin(23f * a + 2.1f) + 0.008f * Mathf.Sin(41f * a + 0.7f);
@@ -60,7 +64,7 @@ namespace Skywright
             var cmat = A.Glow(A.cloudAtlas ? A.cloudAtlas : A.clouds[0], new Color(1f, 0.97f, 0.93f, 0.75f), 0.08f); cmat.SetFloat("_Fade", 0.45f);   // 离眼睛近的云淡出，不糊成光斑
             clouds = Scenery.MakeParticles("CeilingClouds", root, cmat, 45);
             clouds.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard;   // 正对视线：一团团浮在天花板下（平铺会像墙纸贴纸）
-            if (A.cloudAtlas) Scenery.CloudSheet(clouds);   // 平铺在天花板下：从下往上看是一层云海
+            if (A.cloudAtlas) Scenery.CloudSheet(clouds, 4, 0, 11);   // 积云 + 卷云 + 塔状积云混着来   // 平铺在天花板下：从下往上看是一层云海
             clouds.transform.localPosition = new Vector3(0, -0.24f, 0);
             var cm = clouds.main; cm.startLifetime = new ParticleSystem.MinMaxCurve(9f, 14f); cm.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.34f);
             cm.startSpeed = new ParticleSystem.MinMaxCurve(0.004f, 0.012f); cm.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2);
@@ -71,22 +75,12 @@ namespace Skywright
             var cv = clouds.velocityOverLifetime; cv.enabled = true; cv.space = ParticleSystemSimulationSpace.Local; cv.orbitalY = 0f; cv.radial = 0f;
             Scenery.FadeInOut(clouds, 0.25f);
             clouds.Play();
-            // 碎块（灰泥）：小方块网格粒子，受重力落下、在桌面 / 地面上弹两下
-            debris = Scenery.MakeParticles("Debris", root, pm, 70);
-            var dr = debris.GetComponent<ParticleSystemRenderer>(); dr.renderMode = ParticleSystemRenderMode.Mesh; dr.mesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-            dr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-            var dm = debris.main; dm.loop = false; dm.playOnAwake = false; dm.startLifetime = new ParticleSystem.MinMaxCurve(2.5f, 3.5f); dm.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 0.9f);
-            dm.startSize3D = true; dm.startSizeX = new ParticleSystem.MinMaxCurve(0.008f, 0.035f); dm.startSizeY = new ParticleSystem.MinMaxCurve(0.006f, 0.02f); dm.startSizeZ = new ParticleSystem.MinMaxCurve(0.008f, 0.03f);
-            dm.startRotation3D = true; dm.startRotationX = new ParticleSystem.MinMaxCurve(0, 6.28f); dm.startRotationY = new ParticleSystem.MinMaxCurve(0, 6.28f); dm.startRotationZ = new ParticleSystem.MinMaxCurve(0, 6.28f);
-            dm.gravityModifier = 1f; dm.simulationSpace = ParticleSystemSimulationSpace.World;
-            var de = debris.emission; de.rateOverTime = 0; de.SetBursts(new[] { new ParticleSystem.Burst(0, 45), new ParticleSystem.Burst(0.15f, 20) });
-            var ds = debris.shape; ds.shapeType = ParticleSystemShapeType.Cone; ds.angle = 35; ds.radius = R * 0.9f; ds.rotation = new Vector3(90, 0, 0);   // 朝下喷
-            var drot = debris.rotationOverLifetime; drot.enabled = true; drot.separateAxes = true; drot.x = new ParticleSystem.MinMaxCurve(-6, 6); drot.y = new ParticleSystem.MinMaxCurve(-6, 6); drot.z = new ParticleSystem.MinMaxCurve(-6, 6);
-            var dsz = debris.sizeOverLifetime; dsz.enabled = true; dsz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0, 1), new Keyframe(0.8f, 1), new Keyframe(1, 0)));
-            var dc = debris.collision; dc.enabled = true; dc.type = ParticleSystemCollisionType.World; dc.mode = ParticleSystemCollisionMode.Collision3D; dc.dampen = 0.5f; dc.bounce = 0.25f; dc.quality = ParticleSystemCollisionQuality.Medium; dc.radiusScale = 0.5f;
+            // 碎块：真刚体（会落到桌面 / 石圈 / 地面 / 塔的台阶上停住），材质分天花板灰泥和地下大理石
+            chunkPlaster = pm;
+            chunkMarble = new Material(Shader.Find("Universal Render Pipeline/Lit")); chunkMarble.SetColor("_BaseColor", new Color(0.9f, 0.87f, 0.8f)); chunkMarble.SetFloat("_Smoothness", 0.45f);
             // 烟尘
-            dust = Scenery.MakeParticles("Dust", root, A.Glow(A.cloudAtlas ? A.cloudAtlas : A.clouds[1], new Color(0.8f, 0.78f, 0.75f, 0.55f), 0f), 40);
-            if (A.cloudAtlas) Scenery.CloudSheet(dust);
+            dust = Scenery.MakeParticles("Dust", root, A.Glow(A.dustAtlas ? A.dustAtlas : A.clouds[1], new Color(0.95f, 0.92f, 0.88f, 0.6f), 0f), 40);
+            if (A.dustAtlas) Scenery.CloudSheet(dust, 2, 2, 3);   // 只用圆团 / 低铺的两朵（冲天那朵像蘑菇云）
             var um = dust.main; um.loop = false; um.playOnAwake = false; um.startLifetime = new ParticleSystem.MinMaxCurve(2f, 3.2f); um.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.25f); um.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.25f);
             um.simulationSpace = ParticleSystemSimulationSpace.World; um.gravityModifier = 0.02f;
             var ue = dust.emission; ue.rateOverTime = 0; ue.SetBursts(new[] { new ParticleSystem.Burst(0, 26) });
@@ -102,7 +96,119 @@ namespace Skywright
             var fn = fallMotes.noise; fn.enabled = true; fn.strength = 0.03f; fn.frequency = 1.2f;
             Scenery.FadeInOut(fallMotes, 0.15f);
             fallMotes.Play();
+            // 破土：桌面上以井为中心的一大圈裂纹（同一个裂纹着色器，平放朝上）
+            groundCrackMat = new Material(A.crack); groundCrackMat.SetFloat("_Radius", 0.3f); groundCrackMat.SetFloat("_Open", 0); groundCrackMat.SetFloat("_Warn", 0);
+            groundCrackMat.SetColor("_Glow", new Color(3f, 1.9f, 0.7f, 1f));
+            var gc = new GameObject("GroundCracks"); gc.transform.SetParent(transform, false); gc.transform.position = new Vector3(g.wellCenter.x, g.tableTop + 0.0008f, g.wellCenter.z);
+            var gm = new Mesh { name = "SW_GroundCrack" }; float gh = 0.75f;
+            gm.vertices = new[] { new Vector3(-gh, 0, -gh), new Vector3(-gh, 0, gh), new Vector3(gh, 0, gh), new Vector3(gh, 0, -gh) }; gm.triangles = new[] { 0, 1, 2, 0, 2, 3 }; gm.RecalculateNormals(); gm.RecalculateBounds();
+            gc.AddComponent<MeshFilter>().sharedMesh = gm; var gcr = gc.AddComponent<MeshRenderer>(); gcr.sharedMaterial = groundCrackMat; gcr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            groundDust = Scenery.MakeParticles("GroundDust", gc.transform, A.Glow(A.dustAtlas ? A.dustAtlas : A.clouds[1], new Color(0.95f, 0.9f, 0.82f, 0.65f), 0f), 40);
+            var gdm = groundDust.main; gdm.loop = false; gdm.playOnAwake = false; gdm.startLifetime = new ParticleSystem.MinMaxCurve(1.6f, 2.6f); gdm.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.18f);
+            gdm.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 0.45f); gdm.simulationSpace = ParticleSystemSimulationSpace.World; gdm.gravityModifier = 0.01f;
+            var gde = groundDust.emission; gde.rateOverTime = 0; gde.SetBursts(new[] { new ParticleSystem.Burst(0, 28) });
+            var gds = groundDust.shape; gds.shapeType = ParticleSystemShapeType.Circle; gds.radius = 0.22f; gds.radiusThickness = 0.2f; gds.rotation = new Vector3(-90, 0, 0);
+            var gdz = groundDust.sizeOverLifetime; gdz.enabled = true; gdz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0.6f, 1, 2f));
+            if (A.dustAtlas) Scenery.CloudSheet(groundDust, 2, 2, 3);
+            Scenery.FadeInOut(groundDust, 0.1f);
+            columnMat = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "SW_Column" }; columnMat.SetColor("_BaseColor", new Color(0.92f, 0.89f, 0.83f)); columnMat.SetFloat("_Smoothness", 0.5f);
+            if (A.marbleTile) { columnMat.SetTexture("_BaseMap", A.marbleTile); columnMat.SetTexture("_BumpMap", A.marbleTileN); columnMat.EnableKeyword("_NORMALMAP"); columnMat.SetFloat("_BumpScale", 0.6f); }
+            g.tower.onBurstRise += OnRise;
             ApplyChapterSky();
+        }
+
+        // ── 破土：塔下面长出一根巨大的凹槽大理石柱，把整座塔从井里顶出来；桌面裂开、大理石碎块崩出、扬尘 ──
+        void OnRise()
+        {
+            var baseT = game.tower.transform.Find("TowerBase");
+            if (baseT)
+            {
+                if (column) Destroy(column.gameObject);
+                float L = game.ceiling - game.tableTop + 0.8f + game.tower.sunk;    // 够长：顶到最高时下端仍在井里（地板以下由地面遮挡体藏住）
+                float R = GameTuning.I.wellRadius - 0.003f;
+                column = new GameObject("RisingColumn").transform; column.SetParent(baseT, false);
+                // 一节节凹槽大理石鼓石叠成的巨柱（古希腊柱子的真实做法）：接缝处收进 4 mm，每节石色略有差别；顶上一道金色柱颈环
+                var sc = Scenery.I; var mpb = new MaterialPropertyBlock();
+                float y = 0; int idx = 0;
+                while (y < L)
+                {
+                    float h = Mathf.Min(L - y, Random.Range(0.15f, 0.21f));
+                    var d = new GameObject("drum" + idx); d.transform.SetParent(column, false);
+                    d.AddComponent<MeshFilter>().sharedMesh = ColumnMesh(R, -0.04f - y - 0.0015f, -0.04f - y - h + 0.0015f, 24, 0.007f, Random.value * 10f);
+                    var dr = d.AddComponent<MeshRenderer>(); dr.sharedMaterial = columnMat;
+                    float tv = Random.Range(0.94f, 1.03f); mpb.SetColor("_BaseColor", new Color(0.92f * tv, 0.89f * tv, 0.83f * tv * Random.Range(0.97f, 1.02f))); dr.SetPropertyBlock(mpb);
+                    var j = new GameObject("joint"); j.transform.SetParent(column, false);   // 接缝：比柱身细一圈、偏暗
+                    j.AddComponent<MeshFilter>().sharedMesh = ColumnMesh(R - 0.006f, -0.04f - y - h + 0.0016f, -0.04f - y - h - 0.0016f, 0, 0, 0);
+                    var jr = j.AddComponent<MeshRenderer>(); jr.sharedMaterial = columnMat; mpb.SetColor("_BaseColor", new Color(0.45f, 0.42f, 0.38f)); jr.SetPropertyBlock(mpb);
+                    y += h; idx++;
+                }
+                var neck = new GameObject("neck"); neck.transform.SetParent(column, false);
+                neck.AddComponent<MeshFilter>().sharedMesh = ColumnMesh(R + 0.002f, -0.041f, -0.052f, 0, 0, 0);
+                neck.AddComponent<MeshRenderer>().sharedMaterial = sc ? sc.gold : columnMat;
+            }
+            groundHeat = 1f; groundCrackMat.SetFloat("_Open", 1f);
+            groundDust.Play();
+            var c = new Vector3(game.wellCenter.x, game.tableTop, game.wellCenter.z);
+            for (int i = 0; i < 18; i++)
+            {
+                float a = Random.value * Mathf.PI * 2, r = Random.Range(0.2f, 0.27f);
+                var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                SpawnChunk(chunkMarble, c + dir * r + Vector3.up * 0.03f, dir * Random.Range(0.25f, 0.7f) + Vector3.up * Random.Range(0.9f, 1.7f),
+                           new Vector3(Random.Range(0.012f, 0.03f), Random.Range(0.008f, 0.02f), Random.Range(0.012f, 0.028f)));
+            }
+        }
+
+        void SpawnChunk(Material m, Vector3 pos, Vector3 vel, Vector3 size)
+        {
+            var g = GameObject.CreatePrimitive(PrimitiveType.Cube); g.name = "Chunk"; g.layer = Layers.Loose;
+            g.transform.SetParent(transform, true); g.transform.SetPositionAndRotation(pos, Random.rotation); g.transform.localScale = size;
+            g.GetComponent<Renderer>().sharedMaterial = m;
+            var rb = g.AddComponent<Rigidbody>(); rb.mass = 0.05f; rb.linearVelocity = vel; rb.angularVelocity = Random.insideUnitSphere * 12f;
+            rb.interpolation = RigidbodyInterpolation.Interpolate; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            g.GetComponent<Collider>().sharedMaterial = new PhysicsMaterial { bounciness = 0.15f, dynamicFriction = 0.7f, staticFriction = 0.8f };
+            chunks.Add(rb);
+        }
+
+        /// <summary>下一关：落在桌上的碎块碎成粉尘再消失（不是瞬间没了），巨柱和裂纹一起收掉</summary>
+        System.Collections.IEnumerator ClearAftermath()
+        {
+            var list = new System.Collections.Generic.List<Rigidbody>(chunks); chunks.Clear();
+            float t = 0; var s0 = new System.Collections.Generic.Dictionary<Rigidbody, Vector3>();
+            foreach (var rb in list) if (rb) s0[rb] = rb.transform.localScale;
+            while (t < 0.8f)
+            {
+                t += Time.deltaTime; float k = 1 - Mathf.Clamp01(t / 0.8f);
+                foreach (var kv in s0) if (kv.Key) kv.Key.transform.localScale = kv.Value * k;
+                groundHeat = Mathf.Min(groundHeat, k);
+                groundCrackMat.SetFloat("_Open", k);
+                yield return null;
+            }
+            foreach (var rb in list) if (rb) Destroy(rb.gameObject);
+            groundCrackMat.SetFloat("_Open", 0);
+        }
+
+        /// <summary>柱身（朝外、带 UV）：flutes 道向里凹的竖槽；u 绕一圈 3 遍、v 每 25 cm 一遍（大理石镜像平铺），uOff 让每节纹理错开</summary>
+        static Mesh ColumnMesh(float R, float yTop, float yBot, int flutes, float depth, float uOff)
+        {
+            int per = 8, seg = flutes > 0 ? flutes * per : 64;
+            var v = new System.Collections.Generic.List<Vector3>(); var n = new System.Collections.Generic.List<Vector3>(); var uv = new System.Collections.Generic.List<Vector2>(); var t = new System.Collections.Generic.List<int>();
+            for (int i = 0; i <= seg; i++)
+            {
+                float a = Mathf.PI * 2 * i / seg; var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                float rr = R, dr = 0;
+                if (flutes > 0) { float ph = (i % per) / (float)per; rr = R - depth * Mathf.Sin(ph * Mathf.PI); dr = -depth * Mathf.Cos(ph * Mathf.PI) * Mathf.PI * flutes; }
+                var tan = new Vector3(-Mathf.Sin(a), 0, Mathf.Cos(a)); var tg = (tan * rr + dir * dr).normalized;
+                var nn = Vector3.Cross(tg, Vector3.up).normalized; if (Vector3.Dot(nn, dir) < 0) nn = -nn;
+                float u = uOff + 3f * i / seg;
+                v.Add(dir * rr + Vector3.up * yTop); n.Add(nn); uv.Add(new Vector2(u, yTop / 0.25f));
+                v.Add(dir * rr + Vector3.up * yBot); n.Add(nn); uv.Add(new Vector2(u, yBot / 0.25f));
+            }
+            for (int i = 0; i < seg; i++)
+            {
+                int a = i * 2, b = (i + 1) * 2, c = (i + 1) * 2 + 1, d = i * 2 + 1;
+                if (Vector3.Dot(Vector3.Cross(v[b] - v[a], v[c] - v[a]), n[a]) < 0) t.AddRange(new[] { a, c, b, a, d, c }); else t.AddRange(new[] { a, b, c, a, c, d });
+            }
+            var m = new Mesh { name = "SW_Column" }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetTriangles(t, 0); m.RecalculateTangents(); m.RecalculateBounds(); return m;
         }
 
         /// <summary>章节天空：1～4 关晨光、5～8 关黄昏、9～12 关星夜（洞里的天空、天光颜色、环境反射）</summary>
@@ -113,6 +219,13 @@ namespace Skywright
             skyMat.SetTexture("_Sky", sky); skyMat.SetFloat("_Exposure", ch == 2 ? 1.25f : 1.0f);
             shaftTint = ch == 0 ? new Color(1.3f, 1.05f, 0.7f) : ch == 1 ? new Color(1.4f, 0.8f, 0.6f) : new Color(0.75f, 0.85f, 1.3f);
             if (sky) RenderSettings.customReflectionTexture = sky;
+            // 云跟着天空换色
+            Color ca, cb;
+            if (ch == 0) { ca = new Color(1f, 1f, 1f); cb = new Color(1f, 0.9f, 0.78f); }
+            else if (ch == 1) { ca = new Color(1f, 0.84f, 0.8f); cb = new Color(1f, 0.7f, 0.58f); }
+            else { ca = new Color(0.72f, 0.8f, 1f); cb = new Color(0.55f, 0.62f, 0.88f); }
+            var cm = clouds.main; cm.startColor = new ParticleSystem.MinMaxGradient(ca, cb);
+            if (Scenery.I) Scenery.I.TintClouds(ca, cb);
         }
         Color shaftTint = Color.white;
 
@@ -162,10 +275,15 @@ namespace Skywright
             if (!game || !root) return;
             float dt = Time.deltaTime;
             var st = game.state;
+            if (game.levelIndex != lastLevel) { lastLevel = game.levelIndex; ApplyChapterSky(); }   // 换关（含跳关）就换章节天空
             if (st != last)
             {
                 if (st == GameState.Burst) { shockT = 0; }
-                if (st == GameState.Playing && (last == GameState.Won || last == GameState.Lost)) { broken = false; ApplyChapterSky(); }   // 新一关：洞口合上
+                if (st == GameState.Playing && (last == GameState.Won || last == GameState.Lost))
+                {   // 新一关：洞口合上、碎块碎成粉尘、巨柱收掉
+                    broken = false; ApplyChapterSky(); StartCoroutine(ClearAftermath());
+                    if (column) Destroy(column.gameObject);
+                }
                 last = st;
             }
             // 云团：按进度聚拢；稳住时加速旋转、变亮；破顶时吹散
@@ -177,10 +295,11 @@ namespace Skywright
             float warnT = st == GameState.Holding ? Mathf.Clamp01(game.hold / GameTuning.I.holdSeconds) : (st == GameState.Burst ? 1f : (broken ? 1f : 0f));
             warn = Mathf.MoveTowards(warn, warnT, dt * 1.5f);
             // 破顶：塔顶碰到天花板（或爆发 1.6 秒后兜底）
-            if (st == GameState.Burst && !broken && (game.tower.TopY >= game.ceiling - 0.03f || shockT > 1.6f)) Break();
+            if (st == GameState.Burst && !broken && (game.tower.TopY >= game.ceiling - 0.02f || shockT > 3.6f)) Break();
             float openT = broken ? 1f : 0f;
             open = broken ? Mathf.MoveTowards(open, openT, dt * (open < 0.7f ? 2.6f : 0.5f)) : Mathf.MoveTowards(open, 0, dt * 0.8f);
             heat = broken ? Mathf.MoveTowards(heat, 0.15f, dt * 0.25f) : 1f;
+            groundHeat = Mathf.MoveTowards(groundHeat, 0.2f, dt * 0.3f); groundCrackMat.SetFloat("_Heat", groundHeat);
             shaftK = Mathf.MoveTowards(shaftK, broken ? 1f : 0f, dt * (broken ? 0.8f : 0.6f));
             float eo = Mathf.SmoothStep(0, 1, open);
             foreach (var m in new[] { skyMat, occMat, crackMat }) m.SetFloat("_Open", eo);
@@ -206,7 +325,14 @@ namespace Skywright
         void Break()
         {
             broken = true; heat = 1f;
-            debris.Play(); dust.Play();
+            dust.Play();
+            for (int i = 0; i < 26; i++)
+            {
+                float a = Random.value * Mathf.PI * 2, r = holeRadius * Edge(a) * Random.Range(0.55f, 1.0f);
+                var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                SpawnChunk(chunkPlaster, C + dir * r + Vector3.down * 0.03f, dir * Random.Range(0.05f, 0.35f) + Vector3.down * Random.Range(0.2f, 0.9f),
+                           new Vector3(Random.Range(0.015f, 0.05f), Random.Range(0.006f, 0.014f), Random.Range(0.015f, 0.045f)));
+            }
             Debug.Log("[SW] 破顶");
         }
     }
