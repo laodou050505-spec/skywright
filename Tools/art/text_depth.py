@@ -1,0 +1,97 @@
+# 《筑天》封面菜单刻字深度图（系统 Python：PIL + scipy）：一行字居中刻在给定大小的石面上。
+#   深度 = 笔画内一点到笔画边缘的距离 × 坡度，封顶 DMAX → 标准 V 形槽（同 stele_depth.py）。
+#   输出：<out>/<名>_depth.npy（米，float32，行 = 从上到下）、<名>_meta.json、<名>_preview.png
+# 用法：python3 text_depth.py <输出目录> [名,逗号分隔]
+import json, os, sys
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from scipy import ndimage
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FONTS = os.path.join(HERE, '..', '..', 'ArtSource', 'Fonts')
+OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
+ONLY = set(sys.argv[2].split(',')) if len(sys.argv) > 2 and sys.argv[2] else None
+PX, GRID = 0.1, 0.3          # 排版 0.1 mm / 像素；网格 0.3 mm
+ZH, EN = 'SourceHanSerifCN-Heavy.otf', 'Cinzel.ttf'
+
+# 名称: (文字, 字体, 字形高 mm, 字重, 字距（× 字高）, 石面宽 mm, 石面高 mm, 槽深上限 mm, 字组水平偏移 mm)
+ITEMS = {
+    'step_start_zh':    ('启程', ZH, 36, None, 0.10, 340, 68, 2.6, 0),
+    'step_endless_zh':  ('无尽', ZH, 34, None, 0.10, 300, 66, 2.6, -18),   # 右侧留位置给铜月桂封印
+    'step_settings_zh': ('设置', ZH, 32, None, 0.10, 262, 64, 2.6, 0),
+    'quit_zh':          ('退出', ZH, 26, None, 0.08, 150, 78, 2.2, 0),   # 面比字大一圈：四角能断得狠，像碎下来的一块
+    'step_start_en':    ('START', EN, 24, 700, 0.30, 340, 68, 2.2, 0),
+    'step_endless_en':  ('ENDLESS', EN, 22, 700, 0.26, 300, 66, 2.2, -18),
+    'step_settings_en': ('SETTINGS', EN, 21, 700, 0.24, 262, 64, 2.2, 0),
+    'quit_en':          ('QUIT', EN, 18, 700, 0.24, 150, 78, 2.0, 0),
+}
+SLOPE = 1.15
+
+
+def font(fn, size, wght):
+    f = ImageFont.truetype(os.path.join(FONTS, fn), size)
+    if wght:
+        try: f.set_variation_by_axes([wght])
+        except Exception: pass
+    return f
+
+
+def glyph(ch, fn, h_mm, wght, ref='H'):
+    """按“参考字形高度 = h_mm”定字号（英文用大写 H 的高度当基准，所有字母共用同一字号、按基线对齐）"""
+    f0 = font(fn, 1000, wght)
+    l, t, r, b = f0.getbbox(ref if fn == EN else ch)
+    size = int(round(1000 * h_mm / PX / (b - t)))
+    return font(fn, size, wght)
+
+
+def smooth_noise(h, w, cell_mm, seed):
+    """低频随机起伏（-1..1）：粗网格随机数双三次放大"""
+    rng = np.random.default_rng(seed)
+    gh, gw = max(2, int(h * PX / cell_mm) + 2), max(2, int(w * PX / cell_mm) + 2)
+    g = rng.uniform(-1, 1, (gh, gw))
+    return np.array(Image.fromarray(g.astype(np.float32)).resize((w, h), Image.BICUBIC))
+
+
+def wear(h, w, seed, r_mm=4.5, undul_mm=0.3):
+    """石面的“旧”：① 四边磨圆（圆角半径沿边随机 1.5～4.5 mm，像用久了磨的，不是匀称倒角）② 手凿的低频起伏（±0.3 mm）"""
+    ys = np.arange(h)[:, None] * PX; xs = np.arange(w)[None, :] * PX
+    d_edge = np.minimum(np.minimum(ys, h * PX - ys), np.minimum(xs, w * PX - xs))     # 到最近边的距离（mm）
+    r = r_mm * (0.62 + 0.38 * smooth_noise(h, w, 25.0, seed))                         # 圆角半径随位置变化
+    r = np.clip(r, 1.5, r_mm)
+    t = np.clip(1 - d_edge / r, 0, 1)
+    roll = r * (1 - np.sqrt(np.clip(1 - t * t, 0, 1)))                                # 四分之一圆：边上卷进 r
+    und = undul_mm * (0.5 + 0.5 * smooth_noise(h, w, 18.0, seed + 7))
+    return roll + und
+
+
+for name, (text, fn, h, wght, track, Wmm, Hmm, dmax, xoff) in ITEMS.items():
+    if ONLY and name not in ONLY: continue
+    Wpx, Hpx = int(round(Wmm / PX)), int(round(Hmm / PX))
+    canvas = Image.new('L', (Wpx, Hpx), 0); d = ImageDraw.Draw(canvas)
+    f = glyph(text[0], fn, h, wght)
+    # 逐字排：字距 = 字高 × track；整组水平居中（+ 偏移），竖直按墨迹居中
+    adv = [f.getlength(c) for c in text]; gap = h * track / PX
+    total = sum(adv) + gap * (len(text) - 1)
+    tmp = Image.new('L', (int(total + 400), int(h / PX * 3)), 0); td = ImageDraw.Draw(tmp)
+    x = 200
+    for c, a in zip(text, adv):
+        td.text((x, int(h / PX)), c, font=f, fill=255); x += a + gap
+    bb = tmp.getbbox(); ink = tmp.crop(bb)
+    px0 = int(round((Wpx - ink.width) / 2 + xoff / PX)); py0 = int(round((Hpx - ink.height) / 2))
+    canvas.paste(ink, (px0, py0), ink)
+    mask = np.array(canvas) > 127
+    depth = np.minimum(ndimage.distance_transform_edt(mask) * PX * SLOPE, dmax)
+    textd = depth.copy()                       # 只有字的深度（金箔蒙版用；磨边和起伏不算字）
+    depth = np.maximum(depth, wear(Hpx, Wpx, sum(map(ord, name.rsplit('_', 1)[0]))))   # 中英两版同一种子：石面一样，只换字
+    k = int(round(GRID / PX)); Hk, Wk = depth.shape[0] // k, depth.shape[1] // k
+    dg = depth[:Hk * k, :Wk * k].reshape(Hk, k, Wk, k).mean(axis=(1, 3)) / 1000.0
+    np.save(os.path.join(OUT, name + '_depth.npy'), dg.astype(np.float32))
+    gm = (textd[:Hk * k, :Wk * k] > 0.05).reshape(Hk, k, Wk, k).mean(axis=(1, 3))
+    np.save(os.path.join(OUT, name + '_gold.npy'), gm.astype(np.float32))   # 每格被字覆盖的比例
+    # 字的范围（米，石面坐标：x 以中心为 0，z 以底边为 0）：Blender 里断口 / 磕缺要避开它（石面有磨边和起伏，不能再按“深度 > 0”找字）
+    ix0 = (px0 * PX - Wmm / 2) / 1000; iz1 = (Hmm - py0 * PX) / 1000
+    json.dump(dict(W=Wk * GRID / 1000, H=Hk * GRID / 1000, grid=GRID / 1000, nx=Wk, ny=Hk, text=text,
+                   ink_mm=[ink.width * PX, ink.height * PX],
+                   ink_box=[ix0, ix0 + ink.width * PX / 1000, iz1 - ink.height * PX / 1000, iz1]), open(os.path.join(OUT, name + '_meta.json'), 'w'), indent=1)
+    Image.fromarray((255 - dg / (dmax / 1000) * 255).clip(0, 255).astype(np.uint8)).save(os.path.join(OUT, name + '_preview.png'))
+    print('%-18s %-8s 石面 %d × %d mm  字组 %.0f × %.0f mm' % (name, text, Wmm, Hmm, ink.width * PX, ink.height * PX))
