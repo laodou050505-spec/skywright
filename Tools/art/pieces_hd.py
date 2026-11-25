@@ -74,10 +74,10 @@ def lathe(cx, cz, prof, parts, seg=72, rfun=None):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new('l'); bm.to_mesh(me); bm.free(); parts.append(link(me, 'part'))
 
-def leaf(base, d, L, W, T, parts, hd=True, twist=0.0):
+def leaf(base, d, L, W, T, parts, hd=True, twist=0.0, lo_u=8):
     """披针形叶片（游戏坐标、格为单位）：base = 叶柄处，d = 叶尖方向。
     UV 球按长轴压扁 → 两头收尖（宽度 ∝ (1 - s²)^0.75）→ 沿中脉折成浅 V 形 → 叶尖略下垂；封闭、无破面。"""
-    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=20 if hd else 8, v_segments=12 if hd else 6, radius=1)
+    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=20 if hd else lo_u, v_segments=12 if hd else 6, radius=1)   # 低模 u 段 = 叶片轮廓点数，8 段会变成菱形尖片
     d = Vector(d).normalized(); up0 = Vector((0, 1, 0))
     side = up0.cross(d); side = side.normalized() if side.length > 1e-6 else Vector((1, 0, 0))
     up = d.cross(side).normalized()
@@ -317,7 +317,7 @@ def build(name):
         # 成对长在枝条上：沿枝条方向、一片朝外一片朝里各斜 32°、略微上翘；每隔几对一颗月桂果。左右两枝在正前方交汇。
         C = 1.8; Rr = 1.5; hd = globals().get('DETAIL', True)
         torus((C, 0.3, C), Rr, 0.045, P)
-        n = 40
+        n = 28   # 11-25：40 对短宽叶挤在一起像鳞片 → 28 对细长叶
         for k in range(n):
             a0 = 2 * math.pi * (k + 0.5) / n
             sgn = 1 if k < n // 2 else -1                     # 两枝从后往前长，叶尖朝前方交汇处
@@ -325,10 +325,12 @@ def build(name):
             tang = Vector((-math.sin(a0), 0, math.cos(a0))) * sgn
             radial = Vector((math.cos(a0), 0, math.sin(a0)))
             for side in (1, -1):
-                d = (tang * math.cos(0.56) + radial * side * math.sin(0.56)); d.y = 0.22; d.normalize()
-                L = 0.46 + 0.06 * math.sin(k * 2.3 + side)
-                leaf(base + radial * side * 0.03, d, L, 0.13, 0.03, P, hd, twist=side * 0.35)
-            if k % 5 == 2:
+                # 11-25：斜 32° 时一圈叶尖朝外像尖刺 / 鳞片 → 贴着枝条斜 20°，叶片稍宽稍短（椭圆披针形）
+                # 外侧叶上翘多、内侧少：从侧面看得到叶面，而不是一排叶尖
+                d = (tang * math.cos(0.42) + radial * side * math.sin(0.42)); d.y = 0.42 if side > 0 else 0.2; d.normalize()
+                L = 0.74 + 0.08 * math.sin(k * 2.3 + side)    # 月桂叶长宽比约 3:1（W 是半宽）
+                leaf(base + radial * side * 0.035, d, L, 0.12, 0.03, P, hd, twist=side * 0.3, lo_u=12)
+            if k % 4 == 2:
                 ellipsoid(tuple(base + Vector((0, 0.09, 0)) + radial * 0.02), (0.065, 0.065, 0.065), P)
     elif name == 'brazier':
         # 三足火盆：碗口 y 1.1，三条腿落地

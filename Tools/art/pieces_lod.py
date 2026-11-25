@@ -458,12 +458,16 @@ for i, name in enumerate(SIZES):
         bpy.data.collections.remove(chips)
     G['fit'](low, SIZES[name])
     # 清理：合并重合点、溶解退化面（布尔在棱上会留下面积为零的细三角），反复到干净为止
-    for _ in range(4):
+    for it in range(8):
         bm = bmesh.new(); bm.from_mesh(low.data)
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
         bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-5)
         bad = [f for f in bm.faces if f.calc_area() < 1e-10]
-        if bad: bmesh.ops.dissolve_faces(bm, faces=bad)
+        if bad and it < 2: bmesh.ops.dissolve_faces(bm, faces=bad)
+        elif bad:
+            # 兜底：溶解不掉的细长零面积三角（三点共线），把最短边塌成一点
+            es = list({min(f.edges, key=lambda e: e.calc_length()) for f in bad if f.is_valid})
+            bmesh.ops.collapse(bm, edges=es, uvs=False)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.to_mesh(low.data); bm.free()
         r0 = check(low)

@@ -25,6 +25,7 @@ namespace Skywright.EditorTools
             }
             (art.wellrim, art.wellrimMat) = One("wellrim", 1f);   // 金属度由贴图（金箔回纹）决定
             (art.laurel, art.laurelMat) = One("laurel", 1f);
+            art.laurelMat.SetFloat("_Smoothness", 0.6f);   // 拉丝金：贴图光滑度约 0.77 × 0.6 ≈ 0.46；接近镜面时会把黄昏天空反射成红铜色
             (art.brazier, art.brazierMat) = One("brazier", 1f);
             art.skyDawn = Sky("sky_dawn"); art.skyDusk = Sky("sky_dusk"); art.skyNight = Sky("sky_night");
             art.runes = Fx("runes", false, TextureWrapMode.Repeat, 4096);
@@ -63,7 +64,7 @@ namespace Skywright.EditorTools
             var ti = AssetImporter.GetAtPath(p) as TextureImporter;
             if (!ti) return null;
             ti.textureType = normal ? TextureImporterType.NormalMap : TextureImporterType.Default; ti.sRGBTexture = n != "runes" && !linear && !normal; ti.alphaIsTransparency = n != "runes" && !linear && !normal && !n.StartsWith("platform");
-            ti.mipmapEnabled = true; ti.wrapMode = clamp ? TextureWrapMode.Clamp : wrap; if (!clamp && !mirror) ti.wrapModeV = TextureWrapMode.Clamp;   // 只横向重复（大理石两向镜像平铺） ti.maxTextureSize = max; ti.anisoLevel = 4;
+            ti.mipmapEnabled = true; ti.wrapMode = clamp ? TextureWrapMode.Clamp : wrap; if (!clamp && !mirror) ti.wrapModeV = TextureWrapMode.Clamp; ti.maxTextureSize = max; ti.anisoLevel = 4;   // 默认只横向重复；mirror = 大理石两向镜像平铺
             ti.textureCompression = TextureImporterCompression.CompressedHQ;
             var a = ti.GetPlatformTextureSettings("Android"); a.overridden = true; a.maxTextureSize = max; a.format = TextureImporterFormat.ASTC_5x5; ti.SetPlatformTextureSettings(a);
             ti.SaveAndReimport();

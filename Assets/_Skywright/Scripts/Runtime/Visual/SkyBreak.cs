@@ -63,16 +63,19 @@ namespace Skywright
             shock = sq.transform; shock.SetParent(transform, false); shock.position = new Vector3(g.wellCenter.x, g.tableTop + 0.004f, g.wellCenter.z); shock.rotation = Quaternion.Euler(90, 0, 0);
             sq.GetComponent<Renderer>().sharedMaterial = shockMat; sq.SetActive(false);
             // 天花板下的云团
-            var cmat = A.Glow(A.dustAtlas ? A.dustAtlas : A.clouds[0], new Color(1.05f, 1.02f, 0.97f, 0.32f), 0.12f);   // 写实烟雾团（照片质感）比画出来的云更像真的云气 cmat.SetFloat("_Fade", 0.5f);   // 低透明度：很多片叠成一层云气，看不出单片轮廓   // 离眼睛近的云淡出，不糊成光斑
+            var cmat = A.Cloud(A.dustAtlas ? A.dustAtlas : A.clouds[0], new Color(1.05f, 1.04f, 1.02f, 0.32f), 0.12f);   // 写实烟雾团（照片质感）比画出来的云更像真的云气；低透明度：很多片叠成一层云气，看不出单片轮廓
+            cmat.SetFloat("_Fade", 0.5f);   // 离眼睛近的云淡出，不糊成光斑
+            cmat.SetFloat("_CeilY", g.ceiling - 0.01f); cmat.SetFloat("_CeilSoft", 0.14f);   // 碰到天花板前就淡掉，不留直边
             clouds = Scenery.MakeParticles("CeilingClouds", root, cmat, 70);
             clouds.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard;   // 正对视线：一团团浮在天花板下（平铺会像墙纸贴纸）
-            if (A.dustAtlas) Scenery.CloudSheet(clouds, 2, 2, 3);   // 圆团 / 低铺两种；画出来的积云 / 卷云悬在真实房间里像剪纸、像笔刷   // 平铺在天花板下：从下往上看是一层云海
+            if (A.dustAtlas) Scenery.CloudSheet(clouds, 2, 2, 3);   // 圆团 / 低铺两种；画出来的积云 / 卷云悬在真实房间里像剪纸、像笔刷
             clouds.transform.localPosition = new Vector3(0, -0.16f, 0);
             var cm = clouds.main; cm.startLifetime = new ParticleSystem.MinMaxCurve(9f, 14f); cm.startSize = new ParticleSystem.MinMaxCurve(0.45f, 0.9f);
             cm.startSpeed = new ParticleSystem.MinMaxCurve(0.004f, 0.012f); cm.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2);
-            cm.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 1f, 1f), new Color(1f, 0.9f, 0.78f));
+            cm.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 1f, 1f), new Color(1f, 0.96f, 0.9f));
             var ce = clouds.emission; ce.rateOverTime = 0;
-            var cs = clouds.shape; cs.shapeType = ParticleSystemShapeType.Circle; cs.radius = 1.0f; cs.radiusThickness = 0.3f;   // 只在外圈聚一圈，中间留出天花板（看得见预告的铭文环） cs.rotation = new Vector3(-90, 0, 0);
+            var cs = clouds.shape; cs.shapeType = ParticleSystemShapeType.Circle; cs.radius = 1.0f; cs.radiusThickness = 0.3f;   // 只在外圈聚一圈，中间留出天花板（看得见预告的铭文环）
+            cs.rotation = new Vector3(-90, 0, 0);   // 圆环放平，贴着天花板
             var cr = clouds.rotationOverLifetime; cr.enabled = true; cr.z = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
             var cv = clouds.velocityOverLifetime; cv.enabled = true; cv.space = ParticleSystemSimulationSpace.Local; cv.orbitalY = 0f; cv.radial = 0f;
             Scenery.FadeInOut(clouds, 0.25f);
@@ -81,14 +84,14 @@ namespace Skywright
             chunkPlaster = pm;
             chunkMarble = new Material(Shader.Find("Universal Render Pipeline/Lit")); chunkMarble.SetColor("_BaseColor", new Color(0.9f, 0.87f, 0.8f)); chunkMarble.SetFloat("_Smoothness", 0.45f);
             // 烟尘
-            dust = Scenery.MakeParticles("Dust", root, A.Glow(A.dustAtlas ? A.dustAtlas : A.clouds[1], new Color(0.95f, 0.92f, 0.88f, 0.6f), 0f), 40);
+            dust = Scenery.MakeParticles("Dust", root, A.Cloud(A.dustAtlas ? A.dustAtlas : A.clouds[1], new Color(1f, 0.98f, 0.95f, 0.42f), 0f), 40);   // 灰泥粉是白的；灰色烟团停在半空像脏云
             if (A.dustAtlas) Scenery.CloudSheet(dust, 2, 2, 3);   // 只用圆团 / 低铺的两朵（冲天那朵像蘑菇云）
-            var um = dust.main; um.loop = false; um.playOnAwake = false; um.startLifetime = new ParticleSystem.MinMaxCurve(2f, 3.2f); um.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.25f); um.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.25f);
+            var um = dust.main; um.loop = false; um.playOnAwake = false; um.startLifetime = new ParticleSystem.MinMaxCurve(1.5f, 2.3f); um.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.25f); um.startSpeed = new ParticleSystem.MinMaxCurve(0.04f, 0.14f);   // 落不到半空就散
             um.simulationSpace = ParticleSystemSimulationSpace.World; um.gravityModifier = 0.02f;
             var ue = dust.emission; ue.rateOverTime = 0; ue.SetBursts(new[] { new ParticleSystem.Burst(0, 26) });
             var us = dust.shape; us.shapeType = ParticleSystemShapeType.Cone; us.angle = 60; us.radius = R; us.rotation = new Vector3(90, 0, 0);
             var usz = dust.sizeOverLifetime; usz.enabled = true; usz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0.6f, 1, 1.8f));
-            Scenery.FadeInOut(dust, 0.1f);
+            Scenery.FadeInOut(dust, 0.3f);   // 边落边淡，不在半空停住
             // 洞里飘下来的金色微粒
             fallMotes = Scenery.MakeParticles("SkyMotes", root, A.Glow(A.spark, new Color(2.4f, 1.7f, 0.8f, 1f), 1f), 60);
             var fm = fallMotes.main; fm.startLifetime = new ParticleSystem.MinMaxCurve(4f, 7f); fm.startSize = new ParticleSystem.MinMaxCurve(0.006f, 0.014f); fm.startSpeed = new ParticleSystem.MinMaxCurve(0.08f, 0.18f);
@@ -255,9 +258,9 @@ namespace Skywright
             if (sky) RenderSettings.customReflectionTexture = sky;
             // 云跟着天空换色
             Color ca, cb;
-            if (ch == 0) { ca = new Color(1f, 1f, 1f); cb = new Color(1f, 0.9f, 0.78f); }
-            else if (ch == 1) { ca = new Color(1f, 0.84f, 0.8f); cb = new Color(1f, 0.7f, 0.58f); }
-            else { ca = new Color(0.72f, 0.8f, 1f); cb = new Color(0.55f, 0.62f, 0.88f); }
+            if (ch == 0) { ca = new Color(1f, 1f, 1f); cb = new Color(1f, 0.95f, 0.88f); }
+            else if (ch == 1) { ca = new Color(1f, 0.93f, 0.9f); cb = new Color(1f, 0.85f, 0.76f); }
+            else { ca = new Color(0.86f, 0.9f, 1f); cb = new Color(0.72f, 0.78f, 0.95f); }
             var cm = clouds.main; cm.startColor = new ParticleSystem.MinMaxGradient(ca, cb);
             if (Scenery.I) Scenery.I.TintClouds(ca, cb);
         }

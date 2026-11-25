@@ -9,6 +9,9 @@ Shader "Skywright/Glow"
         _Add ("Additive", Range(0,1)) = 0
         _Fade ("Soft near (m)", Float) = 0.0
         _Facing ("Facing falloff", Float) = 0.0
+        _Desat ("Desaturate", Range(0,1)) = 0
+        _CeilY ("Ceiling fade height (world y)", Float) = 1000
+        _CeilSoft ("Ceiling fade distance (m)", Float) = 0.1
     }
     SubShader
     {
@@ -25,7 +28,7 @@ Shader "Skywright/Glow"
             struct A { float4 pos : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float4 col : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float4 col : COLOR; float3 vpos : TEXCOORD1; float3 nws : TEXCOORD2; float3 wp : TEXCOORD3; UNITY_VERTEX_OUTPUT_STEREO };
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
-            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _Color; float _Add; float _Fade; float _Facing; CBUFFER_END
+            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _Color; float _Add; float _Fade; float _Facing; float _Desat; float _CeilY; float _CeilSoft; CBUFFER_END
             V vert(A i)
             {
                 V o; UNITY_SETUP_INSTANCE_ID(i); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
@@ -34,8 +37,13 @@ Shader "Skywright/Glow"
             }
             half4 frag(V i) : SV_Target
             {
-                half4 t = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv) * _Color * i.col;
+                half4 t = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
+                // 去饱和：同一张米黄烟尘图当白云用。暗部略偏冷灰、亮部提到近白，像真实云气而不是脏烟
+                if (_Desat > 0) { half l = dot(t.rgb, half3(0.299, 0.587, 0.114)); half3 c = lerp(half3(0.80, 0.83, 0.88), half3(1, 1, 1), saturate(l * 1.25)); t.rgb = lerp(t.rgb, c, _Desat); }
+                t *= _Color * i.col;
                 if (_Fade > 0) t.a *= saturate((-i.vpos.z - 0.05) / _Fade);   // 贴脸时淡出
+                // 贴近天花板淡出：云片插进天花板会被深度切出一条直边
+                t.a *= saturate((_CeilY - i.wp.y) / max(_CeilSoft, 1e-3));
                 if (_Facing > 0) t.a *= pow(abs(dot(normalize(i.nws), normalize(GetCameraPositionWS() - i.wp))), _Facing);   // 体积光：正对视线的地方厚、边缘薄
                 half3 rgb = t.rgb * t.a;
                 return half4(rgb, t.a * (1 - _Add));

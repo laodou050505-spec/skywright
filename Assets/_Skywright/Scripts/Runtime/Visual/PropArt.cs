@@ -27,5 +27,10 @@ namespace Skywright
             m.SetColor("_Color", c); m.SetFloat("_Add", add); m.enableInstancing = true;
             return m;
         }
+        /// <summary>白色云气：借用烟尘图集，去饱和成冷白（米黄原色只留给灰泥烟尘）</summary>
+        public Material Cloud(Texture tex, Color c, float add)
+        {
+            var m = Glow(tex, c, add); m.SetFloat("_Desat", 1f); return m;
+        }
     }
 }

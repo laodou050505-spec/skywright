@@ -184,13 +184,13 @@ namespace Skywright
             for (int k = 0; k < 2; k++)
             {
                 // 写实云气（照片质感的烟雾团）：画出来的云在真实房间里像剪纸（用户两次反馈“云很假”）
-                var c = Particles("Clouds" + k, laurelT, A.Glow(A.dustAtlas ? A.dustAtlas : A.clouds[k], k == 0 ? new Color(1.05f, 1.03f, 1f, 0.5f) : new Color(1.1f, 0.95f, 0.75f, 0.4f), 0.2f), 30);
+                var c = Particles("Clouds" + k, laurelT, A.Cloud(A.dustAtlas ? A.dustAtlas : A.clouds[k], k == 0 ? new Color(1.05f, 1.04f, 1.02f, 0.42f) : new Color(1.06f, 1f, 0.9f, 0.3f), 0.2f), 30);
                 if (A.dustAtlas) CloudSheet(c, 2, 2, 3);
                 mouthClouds.Add(c);
                 c.transform.localPosition = new Vector3(0, k == 0 ? -0.012f : -0.027f, 0);   // 挂在花环下，跟着花环升降
                 var mm = c.main; mm.startLifetime = new ParticleSystem.MinMaxCurve(5f, 8f); mm.startSize = new ParticleSystem.MinMaxCurve(0.07f, 0.13f);
                 mm.startSpeed = new ParticleSystem.MinMaxCurve(0.002f, 0.006f); mm.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2); mm.prewarm = true;
-                var e = c.emission; e.rateOverTime = 4.5f;
+                var e = c.emission; e.rateOverTime = k == 0 ? 4f : 2.5f;   // 下层少一些：云垫子别盖住花环
                 var s = c.shape; s.shapeType = ParticleSystemShapeType.Circle; s.radius = 0.075f; s.radiusThickness = 0.6f; s.rotation = new Vector3(-90, 0, 0);
                 var rot = c.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-0.15f, 0.15f);
                 FadeInOut(c, 0.25f);
