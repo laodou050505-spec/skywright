@@ -54,7 +54,32 @@ namespace Skywright
             return g;
         }
 
-        /// <summary>石板上的金字（文字在石板前表面 1 mm 处，朝 -z，也就是朝玩家）</summary>
+    /// <summary>十六芒金太阳（维吉纳太阳，和井口石台的太阳纹同一母题）：选关通关标记。正面朝 -z，厚 thick</summary>
+    public static GameObject Sun(Transform parent, string name, Vector3 pos, float radius, float thick, Material m)
+    {
+        int n = 16; var v = new System.Collections.Generic.List<Vector3>(); var tri = new System.Collections.Generic.List<int>();
+        // 前后两面各一圈：0 = 中心，1..2n = 尖 / 凹交替
+        for (int side = 0; side < 2; side++)
+        {
+            float z = side == 0 ? -thick / 2 : thick / 2;
+            v.Add(new Vector3(0, 0, z));
+            for (int i = 0; i < 2 * n; i++) { float a = Mathf.PI * i / n + Mathf.PI / 2; float r = i % 2 == 0 ? radius : radius * 0.42f; v.Add(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, z)); }
+        }
+        int c0 = 0, c1 = 2 * n + 1;
+        for (int i = 0; i < 2 * n; i++)
+        {
+            int a = 1 + i, b = 1 + (i + 1) % (2 * n);
+            tri.AddRange(new[] { c0, b, a });                       // 正面（朝 -z）
+            tri.AddRange(new[] { c1, c1 + a, c1 + b });             // 背面
+            tri.AddRange(new[] { a, b, c1 + b, a, c1 + b, c1 + a });   // 侧边
+        }
+        var mesh = new Mesh { name = "Sun16" }; mesh.SetVertices(v); mesh.SetTriangles(tri, 0); mesh.RecalculateNormals(); mesh.RecalculateBounds();
+        var g = new GameObject(name); g.transform.SetParent(parent, false); g.transform.localPosition = pos;
+        g.AddComponent<MeshFilter>().sharedMesh = mesh; g.AddComponent<MeshRenderer>().sharedMaterial = m;
+        return g;
+    }
+
+    /// <summary>石板上的金字（文字在石板前表面 1 mm 处，朝 -z，也就是朝玩家）</summary>
         public static LocText Text(Transform parent, string zh, Vector3 pos, float size, float width = 0.3f, TextAlignmentOptions align = TextAlignmentOptions.Center, bool brand = false)
         {
             var g = new GameObject("Text"); g.transform.SetParent(parent, false); g.transform.localPosition = pos;

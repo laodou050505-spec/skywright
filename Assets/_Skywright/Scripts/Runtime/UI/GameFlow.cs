@@ -142,9 +142,9 @@ namespace Skywright
                 wm.transform.localScale = new Vector3(w, h, 1);
             }
             ApplyWm(); Loc.Changed += ApplyWm; pageRoot.gameObject.AddComponent<OnDestroyHook>().action = () => Loc.Changed -= ApplyWm;
-            UIKit.Text(a, "叠起古老的石块，顶开你家的天花板", new Vector3(0, -0.092f, -0.001f), 0.0145f, 0.56f);
+            UIKit.Text(a, "叠起古老的石块，顶开你家的天花板", new Vector3(0, -0.088f, -0.001f), 0.018f, 0.56f);
             // 署名铜牌：标志在前、文字另起一行（规范第 8 条）
-            var cp = Anchor("Credit", P(0.215f, 0.535f, 0f));
+            var cp = Anchor("Credit", P(0.215f, 0.515f, 0f));   // 上沿离标题石板下沿 1 cm，不叠
             var bronze = new Material(Shader.Find("Universal Render Pipeline/Lit")); bronze.SetColor("_BaseColor", new Color(0.45f, 0.3f, 0.17f)); bronze.SetFloat("_Metallic", 0.85f); bronze.SetFloat("_Smoothness", 0.5f);
             UIKit.Box(cp, "plate", new Vector3(0, 0, 0.004f), new Vector3(0.16f, 0.06f, 0.006f), bronze);
             if (ui && ui.tripoLogo)
@@ -157,13 +157,13 @@ namespace Skywright
                 lg.GetComponent<Renderer>().sharedMaterial = lm;
             }
             var ct = UIKit.Text(cp, "Tripo XR 出品", new Vector3(0, -0.015f, -0.0008f), 0.011f, 0.15f, TMPro.TextAlignmentOptions.Center, brand: true); ct.color = new Color(0.95f, 0.88f, 0.75f); ct.Apply();
-            // 按钮：一排大理石小石板（在井口前面、桌面以上 20 cm，伸手就够到）
+            // 按钮：左右两列大理石小石板，中间留出 10 cm 空当让标题小塔立在当中（并排时小塔顶会从按钮缝里冒出来、挤成一团）
             var b = Anchor("Buttons", P(0, 0.5f, -0.26f));
-            Tablet.Make(b, "启程", new Vector3(-0.085f, 0.03f, 0), new Vector2(0.155f, 0.052f), () => Show(Page.Select), null, 0.024f);
-            var en2 = Tablet.Make(b, "无尽", new Vector3(0.085f, 0.03f, 0), new Vector2(0.155f, 0.052f), StartEndless, null, 0.024f); en2.locked = Cleared < Levels.All.Count;
-            if (en2.locked) UIKit.Text(b, "通关第十二关后开启", new Vector3(0.085f, -0.005f, -0.001f), 0.0095f, 0.15f);
-            Tablet.Make(b, "设置", new Vector3(-0.085f, -0.04f, 0), new Vector2(0.155f, 0.052f), () => Show(Page.Settings), null, 0.024f);
-            Tablet.Make(b, "语言", new Vector3(0.085f, -0.04f, 0), new Vector2(0.155f, 0.052f), Loc.Toggle, UIArt.I ? UIArt.I.globe : null, 0.022f);
+            Tablet.Make(b, "启程", new Vector3(-0.13f, 0.03f, 0), new Vector2(0.155f, 0.052f), () => Show(Page.Select), null, 0.024f);
+            var en2 = Tablet.Make(b, "无尽", new Vector3(0.13f, 0.03f, 0), new Vector2(0.155f, 0.052f), StartEndless, null, 0.024f); en2.locked = Cleared < Levels.All.Count;
+            if (en2.locked) UIKit.Text(b, "通关第十二关后开启", new Vector3(0.13f, -0.0045f, -0.001f), 0.012f, 0.16f);
+            Tablet.Make(b, "设置", new Vector3(-0.13f, -0.04f, 0), new Vector2(0.155f, 0.052f), () => Show(Page.Settings), null, 0.024f);
+            Tablet.Make(b, "语言", new Vector3(0.13f, -0.04f, 0), new Vector2(0.155f, 0.052f), Loc.Toggle, UIArt.I ? UIArt.I.globe : null, 0.022f);
             Sfx.Music("music_title", 0.75f);
         }
 
@@ -202,7 +202,7 @@ namespace Skywright
                 var t = Tablet.Make(a, null, new Vector3(i < 6 ? -0.11f : 0.11f, (i % 6) * (h + 0.005f), 0), new Vector2(0.13f, h), () => { StartLevel(li); });
                 t.locked = !open;
                 UIKit.Text(t.transform.Find("face"), Roman[i], new Vector3(-0.034f, 0, -0.0012f), 0.019f, 0.06f);
-                if (done) UIKit.Box(t.transform.Find("face"), "laurelMark", new Vector3(0.045f, 0, -0.0006f), new Vector3(0.013f, 0.013f, 0.002f), UIKit.GoldGlow);
+                if (done) UIKit.Sun(t.transform.Find("face"), "doneSun", new Vector3(0.044f, 0, -0.0012f), 0.0095f, 0.0016f, UIKit.Gold);   // 通关：金色十六芒小太阳
                 var nm = Levels.Get(i);
                 t.gameObject.AddComponent<HoverHook>().onHover = () => { if (nameText) { nameText.keyEn = nm.en; nameText.Set(nm.zh); } };
             }
@@ -211,22 +211,25 @@ namespace Skywright
             UIKit.Text(side, "选一层", new Vector3(0, 0.028f, -0.001f), 0.024f, 0.28f);
             var cur = Levels.Get(Mathf.Min(Cleared, n - 1));
             nameText = UIKit.Text(side, cur.zh, new Vector3(0, -0.018f, -0.001f), 0.019f, 0.28f); nameText.keyEn = cur.en; nameText.Apply();
-            Tablet.Make(side, "返回", new Vector3(0.21f, 0f, -0.01f), new Vector2(0.11f, 0.045f), () => Show(Page.Title));
+            // 返回：标题牌右侧、下沿对齐，字比页标题小（原来字比标题还大；放到两列下方又会被石板挡住）
+            Tablet.Make(side, "返回", new Vector3(0.208f, -0.04f, -0.01f), new Vector2(0.09f, 0.038f), () => Show(Page.Title), null, 0.017f);
         }
 
         // ───────── 设置 ─────────
         void BuildSettings()
         {
             var a = Anchor("Settings", P(0, 0.56f, -0.24f));
-            Slab(a, new Vector3(0, 0.03f, 0), new Vector2(0.46f, 0.28f));
-            float y = 0.11f;
+            Slab(a, new Vector3(0, 0.03f, 0), new Vector2(0.46f, 0.28f));   // 石板 y -0.11～0.17
+            UIKit.Text(a, "设置", new Vector3(0, 0.127f, -0.001f), 0.024f, 0.3f);
+            float y = 0.07f;
             LocText Row(string zh, string val, System.Action minus, System.Action plus)
             {
-                UIKit.Text(a, zh, new Vector3(-0.125f, y, -0.001f), 0.019f, 0.17f, TMPro.TextAlignmentOptions.Right);
-                var v = UIKit.Text(a, val, new Vector3(0.075f, y, -0.001f), 0.019f, 0.09f);
-                Tablet.Make(a, "−", new Vector3(0.005f, y, -0.008f), new Vector2(0.042f, 0.042f), minus, null, 0.026f);
-                Tablet.Make(a, "+", new Vector3(0.145f, y, -0.008f), new Vector2(0.042f, 0.042f), plus, null, 0.026f);
-                y -= 0.062f; return v;
+                // 列：标签（右对齐）| − | 数值 | +，整组在石板上居中，左右各留约 4 cm
+                UIKit.Text(a, zh, new Vector3(-0.105f, y, -0.001f), 0.019f, 0.17f, TMPro.TextAlignmentOptions.Right);
+                var v = UIKit.Text(a, val, new Vector3(0.095f, y, -0.001f), 0.019f, 0.09f);
+                Tablet.Make(a, "−", new Vector3(0.025f, y, -0.008f), new Vector2(0.042f, 0.042f), minus, null, 0.026f);
+                Tablet.Make(a, "+", new Vector3(0.165f, y, -0.008f), new Vector2(0.042f, 0.042f), plus, null, 0.026f);
+                y -= 0.058f; return v;
             }
             string Pct(float v) => Mathf.RoundToInt(v * 10).ToString();
             LocText mus = null, sfx = null, ceil = null;
@@ -234,8 +237,8 @@ namespace Skywright
             sfx = Row("音效", Pct(Sfx.SfxVolume), () => { Sfx.SfxVolume = Mathf.Clamp01(Sfx.SfxVolume - 0.1f); sfx.Set(Pct(Sfx.SfxVolume)); }, () => { Sfx.SfxVolume = Mathf.Clamp01(Sfx.SfxVolume + 0.1f); sfx.Set(Pct(Sfx.SfxVolume)); });
             ceil = Row("天花板高度", "", () => { game.SetCeiling(game.ceiling - 0.05f); ceil.Set("{0} 米", game.ceiling.ToString("0.00")); }, () => { game.SetCeiling(game.ceiling + 0.05f); ceil.Set("{0} 米", game.ceiling.ToString("0.00")); });
             ceil.Set("{0} 米", game.ceiling.ToString("0.00"));
-            UIKit.Text(a, "读不到天花板时用这个高度", new Vector3(0.02f, y + 0.03f, -0.001f), 0.0095f, 0.32f);
-            Tablet.Make(a, "返回", new Vector3(0, y - 0.02f, -0.01f), new Vector2(0.12f, 0.046f), () => Show(Page.Title));
+            UIKit.Text(a, "读不到天花板时用这个高度", new Vector3(0.025f, y + 0.026f, -0.001f), 0.0135f, 0.36f);   // 原来 0.95 cm，一臂外看不清
+            Tablet.Make(a, "返回", new Vector3(0, -0.145f, -0.008f), new Vector2(0.11f, 0.044f), () => Show(Page.Title), null, 0.02f);   // 石板下方 1 cm，不压边
         }
 
         // ───────── 局内 HUD：离开石板、无尽计分碑、手跟丢 / 坐着的提示 ─────────
