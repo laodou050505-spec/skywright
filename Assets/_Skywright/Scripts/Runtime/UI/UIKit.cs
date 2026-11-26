@@ -168,9 +168,24 @@ namespace Skywright
 
         void OnDestroy() { All.Remove(this); }
 
+        // ── 封面台阶这类自带外观的按钮：只用石板的指点 / 按下逻辑，外观由别的组件读 HoverAmt / PressAmt / HoldAmt 自己画 ──
+        public bool customVisual;
+        public float HoverAmt => hover; public float PressAmt => press;
+        public System.Action onLockedPress;          // 锁着时被按（例：无尽的铜封印晃一下）
+        // ── 按住才生效（例：退出游戏）：捏住并一直看着 / 靠近，holdSeconds 后才触发；中途松手或移开就慢慢退回 ──
+        public float holdSeconds;
+        public float HoldAmt { get; private set; }
+        bool holding;
+        public static Tablet Custom(Transform t, Vector2 size, System.Action onPress)
+        {
+            var tb = t.gameObject.AddComponent<Tablet>(); tb.customVisual = true; tb.size = size; tb.onPress = onPress;
+            All.Add(tb); return tb;
+        }
+
         public void Press()
         {
-            if (locked) { Sfx.Play("ui_hover", transform.position, 0.6f, 0.7f); return; }
+            if (locked) { Sfx.Play("ui_hover", transform.position, 0.6f, 0.7f); onLockedPress?.Invoke(); return; }
+            if (holdSeconds > 0) { holding = true; return; }
             press = 1f; Sfx.Play("ui_confirm", transform.position, 0.8f);
             onPress?.Invoke();
         }
@@ -180,6 +195,18 @@ namespace Skywright
             float dt = Time.deltaTime;
             hover = Mathf.MoveTowards(hover, Hovered && !locked ? 1f : 0f, dt * 6f);
             press = Mathf.MoveTowards(press, 0f, dt * 4f);
+            if (holdSeconds > 0)
+            {
+                var hi = HandInput.Instance;
+                bool pinching = hi && ((hi.hands[0].tracked && hi.hands[0].pinch) || (hi.hands[1].tracked && hi.hands[1].pinch));
+                if (holding && Hovered && pinching)
+                {
+                    HoldAmt = Mathf.MoveTowards(HoldAmt, 1f, dt / holdSeconds);
+                    if (HoldAmt >= 1f) { holding = false; HoldAmt = 0f; press = 1f; Sfx.Play("ui_confirm", transform.position, 0.8f); onPress?.Invoke(); }
+                }
+                else { holding = false; HoldAmt = Mathf.MoveTowards(HoldAmt, 0f, dt * 2.5f); }
+            }
+            if (customVisual) return;
             face.localPosition = rest + new Vector3(0, 0, -0.004f * hover + 0.006f * Mathf.Sin(press * Mathf.PI));
             foreach (Transform c in face.Find("frame")) c.GetComponent<Renderer>().sharedMaterial = hover > 0.5f ? UIKit.GoldGlow : UIKit.Gold;
             var stone = face.Find("stone").GetComponent<Renderer>(); var want = locked ? UIKit.MarbleDim : UIKit.Marble; if (stone.sharedMaterial != want) stone.sharedMaterial = want;

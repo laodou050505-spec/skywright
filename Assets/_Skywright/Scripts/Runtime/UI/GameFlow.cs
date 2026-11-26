@@ -19,6 +19,8 @@ namespace Skywright
         Transform root, pageRoot, hud, titleTower, footprints;
         Vector3 W; Quaternion F; Vector3 fwd, right;
         UIPointer pointer;
+        CoverStage cover;      // 封面背景：擎天巨神 + 天花板破洞（菜单页一直在，开局沉下去）
+        GameSceneToggle scene; // 游戏场景（井口、火盆、标尺、云口、天花板云气）：只在局内出现，和封面错开
         float resultTimer = -1, lostHands, sitWarn;
         LocText handHint; Transform handHintT, sitHintT;
         public static int Cleared { get => PlayerPrefs.GetInt("sw_cleared", 0); set { PlayerPrefs.SetInt("sw_cleared", Mathf.Max(Cleared, value)); PlayerPrefs.Save(); } }
@@ -35,6 +37,8 @@ namespace Skywright
             g.onState += OnState;
             g.onLevelStarted += OnLevelStarted;
             BuildHud();
+            cover = CoverStage.Build(root, g, facing);
+            scene = GameSceneToggle.Build(g); scene.Snap(false);   // 开场在菜单：场景先收着
             if (!PlayerPrefs.HasKey("sw_stood_session")) Show(Page.Stand); else Show(Page.Title);
         }
 
@@ -50,7 +54,10 @@ namespace Skywright
                 case Page.Select: BuildSelect(); break;
                 case Page.Settings: BuildSettings(); break;
             }
-            if (titleTower) titleTower.gameObject.SetActive(p is Page.Title or Page.Stand or Page.Settings);   // 选关页藏起来：两列石板正好在小塔的位置
+            if (titleTower) titleTower.gameObject.SetActive(p is Page.Stand or Page.Settings);   // 标题页有封面（台阶在井口上方），选关页两列石板在小塔的位置
+            bool menu = p is Page.Stand or Page.Title or Page.Select or Page.Settings;
+            if (menu && scene && scene.Shown) { scene.SetShown(false); if (cover) cover.SetShown(true, 0.75f); }   // 先收场景、再升巨神：不同时出现
+            else if (cover) cover.SetShown(menu);
             StartCoroutine(Rise(pageRoot));
         }
 
@@ -123,48 +130,37 @@ namespace Skywright
         // ───────── 标题 ─────────
         void BuildTitle()
         {
-            var ui = UIArt.I;
-            BuildTitleTower();
-            // 横楣：大理石长条 + 嵌金箔字标（随语言换）
-            var a = Anchor("Title", P(0, 0.68f, 0f));
-            Slab(a, Vector3.zero, new Vector2(0.62f, 0.24f));
-            var wm = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(wm.GetComponent<Collider>()); wm.name = "Wordmark";
-            wm.transform.SetParent(a, false); wm.transform.localPosition = new Vector3(0, 0.012f, -0.0012f);   // Quad 的正面本来就朝 −z（朝玩家），不要再转 180°
-            var wmMat = new Material(Shader.Find("Universal Render Pipeline/Lit")); wmMat.SetFloat("_Metallic", 1f); wmMat.SetFloat("_Smoothness", 0.75f);
-            wmMat.SetFloat("_AlphaClip", 1); wmMat.SetFloat("_Cutoff", 0.35f); wmMat.EnableKeyword("_ALPHATEST_ON"); wmMat.EnableKeyword("_NORMALMAP");
-            wm.GetComponent<Renderer>().sharedMaterial = wmMat;
-            void ApplyWm()
-            {
-                if (!ui || !wm) return; bool en = Loc.En;
-                var t = en ? ui.wordmarkEn : ui.wordmarkZh; var n = en ? ui.wordmarkEnN : ui.wordmarkZhN;
-                wmMat.SetTexture("_BaseMap", t); wmMat.SetTexture("_BumpMap", n);
-                float h = en ? 0.075f : 0.15f; float w = h * t.width / t.height; if (w > 0.56f) { h *= 0.56f / w; w = 0.56f; }
-                wm.transform.localScale = new Vector3(w, h, 1);
-            }
-            ApplyWm(); Loc.Changed += ApplyWm; pageRoot.gameObject.AddComponent<OnDestroyHook>().action = () => Loc.Changed -= ApplyWm;
-            UIKit.Text(a, "叠起古老的石块，顶开你家的天花板", new Vector3(0, -0.088f, -0.001f), 0.018f, 0.56f);
-            // 署名铜牌：标志在前、文字另起一行（规范第 8 条）
-            var cp = Anchor("Credit", P(0.215f, 0.515f, 0f));   // 上沿离标题石板下沿 1 cm，不叠
+            var ui = UIUI();
+            // 新封面（11-25 擎天巨神）：标题残碑 + 三级台阶（启程 / 无尽 / 设置）+ 退出碎石；语言挪到设置页
+            CoverStage.BuildTitle(pageRoot, game, F, Cleared < Levels.All.Count,
+                () => Show(Page.Select), StartEndless, () => Show(Page.Settings), QuitGame);
+            // 署名铜牌：标志在前、文字另起一行（规范第 8 条），放在标题残碑右下
+            var cp = Anchor("Credit", P(-0.20f, 0.47f, 0.30f));
             var bronze = new Material(Shader.Find("Universal Render Pipeline/Lit")); bronze.SetColor("_BaseColor", new Color(0.45f, 0.3f, 0.17f)); bronze.SetFloat("_Metallic", 0.85f); bronze.SetFloat("_Smoothness", 0.5f);
-            UIKit.Box(cp, "plate", new Vector3(0, 0, 0.004f), new Vector3(0.16f, 0.06f, 0.006f), bronze);
+            UIKit.Box(cp, "plate", new Vector3(0, 0, 0.004f), new Vector3(0.12f, 0.045f, 0.006f), bronze);
             if (ui && ui.tripoLogo)
             {
                 var lg = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(lg.GetComponent<Collider>()); lg.name = "TripoLogo";
-                lg.transform.SetParent(cp, false); lg.transform.localPosition = new Vector3(0, 0.012f, -0.0006f);
-                lg.transform.localScale = new Vector3(0.088f, 0.022f, 1);
+                lg.transform.SetParent(cp, false); lg.transform.localPosition = new Vector3(0, 0.009f, -0.0006f);
+                lg.transform.localScale = new Vector3(0.066f, 0.0165f, 1);
                 var lm = new Material(Shader.Find("Universal Render Pipeline/Unlit")); lm.SetTexture("_BaseMap", ui.tripoLogo); lm.SetColor("_BaseColor", new Color(0.95f, 0.88f, 0.75f));
                 lm.SetFloat("_AlphaClip", 1); lm.SetFloat("_Cutoff", 0.4f); lm.EnableKeyword("_ALPHATEST_ON");
                 lg.GetComponent<Renderer>().sharedMaterial = lm;
             }
-            var ct = UIKit.Text(cp, "Tripo XR 出品", new Vector3(0, -0.015f, -0.0008f), 0.011f, 0.15f, TMPro.TextAlignmentOptions.Center, brand: true); ct.color = new Color(0.95f, 0.88f, 0.75f); ct.Apply();
-            // 按钮：左右两列大理石小石板，中间留出 10 cm 空当让标题小塔立在当中（并排时小塔顶会从按钮缝里冒出来、挤成一团）
-            var b = Anchor("Buttons", P(0, 0.5f, -0.26f));
-            Tablet.Make(b, "启程", new Vector3(-0.13f, 0.03f, 0), new Vector2(0.155f, 0.052f), () => Show(Page.Select), null, 0.024f);
-            var en2 = Tablet.Make(b, "无尽", new Vector3(0.13f, 0.03f, 0), new Vector2(0.155f, 0.052f), StartEndless, null, 0.024f); en2.locked = Cleared < Levels.All.Count;
-            if (en2.locked) UIKit.Text(b, "通关第十二关后开启", new Vector3(0.13f, -0.0045f, -0.001f), 0.012f, 0.16f);
-            Tablet.Make(b, "设置", new Vector3(-0.13f, -0.04f, 0), new Vector2(0.155f, 0.052f), () => Show(Page.Settings), null, 0.024f);
-            Tablet.Make(b, "语言", new Vector3(0.13f, -0.04f, 0), new Vector2(0.155f, 0.052f), Loc.Toggle, UIArt.I ? UIArt.I.globe : null, 0.022f);
+            var ct = UIKit.Text(cp, "Tripo XR 出品", new Vector3(0, -0.011f, -0.0008f), 0.0085f, 0.11f, TMPro.TextAlignmentOptions.Center, brand: true); ct.color = new Color(0.95f, 0.88f, 0.75f); ct.Apply();
             Sfx.Music("music_title", 0.75f);
+        }
+
+        static UIArt UIUI() => UIArt.I;
+
+        void QuitGame()
+        {
+            Debug.Log("[SW] 退出游戏");
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
 
         // 标题的小螺旋塔：碎块美术摆成一圈圈往上转的小塔，立在井口石台上（不参与物理）
@@ -219,7 +215,7 @@ namespace Skywright
         void BuildSettings()
         {
             var a = Anchor("Settings", P(0, 0.56f, -0.24f));
-            Slab(a, new Vector3(0, 0.03f, 0), new Vector2(0.46f, 0.28f));   // 石板 y -0.11～0.17
+            Slab(a, new Vector3(0, 0.0f, 0), new Vector2(0.46f, 0.34f));   // 石板 y -0.17～0.17（11-25 多了语言一行）
             UIKit.Text(a, "设置", new Vector3(0, 0.127f, -0.001f), 0.024f, 0.3f);
             float y = 0.07f;
             LocText Row(string zh, string val, System.Action minus, System.Action plus)
@@ -237,8 +233,14 @@ namespace Skywright
             sfx = Row("音效", Pct(Sfx.SfxVolume), () => { Sfx.SfxVolume = Mathf.Clamp01(Sfx.SfxVolume - 0.1f); sfx.Set(Pct(Sfx.SfxVolume)); }, () => { Sfx.SfxVolume = Mathf.Clamp01(Sfx.SfxVolume + 0.1f); sfx.Set(Pct(Sfx.SfxVolume)); });
             ceil = Row("天花板高度", "", () => { game.SetCeiling(game.ceiling - 0.05f); ceil.Set("{0} 米", game.ceiling.ToString("0.00")); }, () => { game.SetCeiling(game.ceiling + 0.05f); ceil.Set("{0} 米", game.ceiling.ToString("0.00")); });
             ceil.Set("{0} 米", game.ceiling.ToString("0.00"));
+
             UIKit.Text(a, "读不到天花板时用这个高度", new Vector3(0.025f, y + 0.026f, -0.001f), 0.0135f, 0.36f);   // 原来 0.95 cm，一臂外看不清
-            Tablet.Make(a, "返回", new Vector3(0, -0.145f, -0.008f), new Vector2(0.11f, 0.044f), () => Show(Page.Title), null, 0.02f);   // 石板下方 1 cm，不压边
+            y -= 0.014f;   // 给上面那行注释留位置
+            // 语言（11-25 从标题页挪过来）：一块带地球图标的石板，捏一下中英切换；石板上的字按当前语言显示“中文 / English”
+            UIKit.Text(a, "语言", new Vector3(-0.105f, y, -0.001f), 0.019f, 0.17f, TMPro.TextAlignmentOptions.Right);
+            var lang = Tablet.Make(a, "中文", new Vector3(0.095f, y, -0.008f), new Vector2(0.17f, 0.042f), Loc.Toggle, UIArt.I ? UIArt.I.globe : null, 0.018f);
+            if (lang.label) { lang.label.keyEn = "English"; lang.label.Apply(); }
+            Tablet.Make(a, "返回", new Vector3(0, -0.205f, -0.008f), new Vector2(0.11f, 0.044f), () => Show(Page.Title), null, 0.02f);   // 石板下方 1 cm，不压边
         }
 
         // ───────── 局内 HUD：离开石板、无尽计分碑、手跟丢 / 坐着的提示 ─────────
@@ -262,12 +264,26 @@ namespace Skywright
         }
 
         // ───────── 流程 ─────────
-        void StartLevel(int i) { InEndless = false; game.StartLevel(i); }
+        void StartLevel(int i) { InEndless = false; StartCoroutine(EnterGame(() => game.StartLevel(i))); }
+
+        /// <summary>从菜单进局：页面沉下、巨神沉进云里（1.6 秒）→ 巨神沉完场景再升起 → 开局。已经在局内（重来 / 下一关）就直接开</summary>
+        IEnumerator EnterGame(System.Action start)
+        {
+            if (cover && cover.Shown)
+            {
+                if (pageRoot) { StartCoroutine(Sink(pageRoot)); pageRoot = null; }
+                page = Page.None;
+                cover.SetShown(false, 0f, 1.6f);
+                yield return new WaitForSeconds(1.55f);   // 等巨神完全沉下去再让场景进场（11-26：0.9 秒时柱头还在，和井口石台同时出现）
+            }
+            if (scene) scene.SetShown(true);
+            start();
+        }
 
         void StartEndless()
         {
             InEndless = true; endlessStage = 0; endlessScore = 0; endlessFallen = 0;
-            game.StartEndless(0, 0);
+            StartCoroutine(EnterGame(() => game.StartEndless(0, 0)));
         }
 
         void OnLevelStarted()
@@ -275,6 +291,8 @@ namespace Skywright
             if (pageRoot && page != Page.None) { StartCoroutine(Sink(pageRoot)); pageRoot = null; }
             page = Page.None;
             if (titleTower) titleTower.gameObject.SetActive(false);
+            if (cover && cover.Shown) cover.SetShown(false, 0f, 1.6f);   // 兜底：别的入口开局时巨神也要沉下去
+            if (scene) scene.SetShown(true);
             if (footprints) footprints.gameObject.SetActive(false);
             hud.gameObject.SetActive(true);
             hud.Find("ScoreStele").gameObject.SetActive(InEndless);

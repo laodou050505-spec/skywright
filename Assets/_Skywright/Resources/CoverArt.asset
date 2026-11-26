@@ -1,0 +1,75 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22b29e6c66cd747bca2304e9fbf888ea, type: 3}
+  m_Name: CoverArt
+  m_EditorClassIdentifier: Assembly-CSharp::Skywright.CoverArt
+  titan:
+    name: cover_titan
+    mesh: {fileID: 4300000, guid: be240b6034fdd44bc822140d4e5bd54b, type: 2}
+    mats:
+    - {fileID: 2100000, guid: e11526e0828aa48a39701094061f4fa5, type: 2}
+  stele:
+    name: cover_stele
+    mesh: {fileID: 4300000, guid: 5ea83f53a26b947ab8074aff8dd4297e, type: 2}
+    mats:
+    - {fileID: 2100000, guid: e57fc93f438a24e6792da96245279321, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+  seal:
+    name: cover_seal
+    mesh: {fileID: 4300000, guid: e0d82d0fb6bc54ab486515f6db59da2e, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 0f009a77712ab41c690d21e5d1aa9fd6, type: 2}
+  quitZh:
+    name: cover_quit_zh
+    mesh: {fileID: 4300000, guid: 595857f5a55c5459abe68baacaec4848, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 019714fad748d44699b2e6ec3f0a0b3f, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+  quitEn:
+    name: cover_quit_en
+    mesh: {fileID: 4300000, guid: 3c344f627d925460faf56e9e91368edd, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 6a85e567ec6324ed1995a43afc619b65, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+  stepsZh:
+  - name: cover_step_start_zh
+    mesh: {fileID: 4300000, guid: 9706bc2f8908541a3900df694e2c0094, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 29e0e290df08c4e3990b931455145041, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+  - name: cover_step_endless_zh
+    mesh: {fileID: 4300000, guid: c3e1f2695133f4626a29b467b1e576c3, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 46e7dc5c9d128476f8fe9614a89adc83, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+  - name: cover_step_settings_zh
+    mesh: {fileID: 4300000, guid: bca32d5e4bdc4463998e0acfc8f82d85, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 5d538cdc67dcc4dddbf69a52dc4696b5, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+  stepsEn:
+  - name: cover_step_start_en
+    mesh: {fileID: 4300000, guid: a45afc3819273410fa57635cf161febd, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 0336a42fd1b5349ba8503424ed87f1d4, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+  - name: cover_step_endless_en
+    mesh: {fileID: 4300000, guid: 4c51ea7007467413e94fb903bd12ea18, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 8ed997fd32d764050b3f114fac8ff215, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+  - name: cover_step_settings_en
+    mesh: {fileID: 4300000, guid: 6cb08b87fed3242a2bc6d05e197898c2, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 6c0e85956e9344cc9bdce5e4858edf71, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+  gold: {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}

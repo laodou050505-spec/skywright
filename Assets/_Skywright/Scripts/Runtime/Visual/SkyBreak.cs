@@ -276,7 +276,7 @@ namespace Skywright
             var r = q.AddComponent<MeshRenderer>(); r.sharedMaterial = m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
         }
 
-        static Mesh RimMesh(float R, float h, int seg)
+        public static Mesh RimMesh(float R, float h, int seg)   // 封面的天花板破洞也用
         {
             var v = new System.Collections.Generic.List<Vector3>(); var n = new System.Collections.Generic.List<Vector3>(); var t = new System.Collections.Generic.List<int>();
             for (int i = 0; i <= seg; i++)

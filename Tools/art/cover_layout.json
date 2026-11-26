@@ -1,0 +1,35 @@
+{
+  "_说明": "封面台阶布局（毫米，阅读方向从左到右）：刻字 text_depth.py 和建模 cover_props.py 共用。side = 断口在哪一端，a / b = 断口在底边 / 顶边处断进多少；无尽右端贴铜封印（seal_from_end = 封印中心离右端，seal_d = 直径）。字放在断口与另一端（或封印）之间的完好石面里居中。 en_track = 三级台阶英文统一字距（× 字高）。",
+  "zh_h": 33.0,
+  "en_h": 19.5,
+  "gap_to_seal": 12.0,
+  "steps": {
+    "step_start": {
+      "W": 340,
+      "H": 68,
+      "side": "L",
+      "a": 46,
+      "b": 20,
+      "seed": 21
+    },
+    "step_endless": {
+      "W": 312,
+      "H": 66,
+      "side": "L",
+      "a": 30,
+      "b": 14,
+      "seed": 22,
+      "seal_from_end": 45,
+      "seal_d": 40
+    },
+    "step_settings": {
+      "W": 262,
+      "H": 64,
+      "side": "R",
+      "a": 24,
+      "b": 10,
+      "seed": 23
+    }
+  },
+  "en_track": 0.2
+}

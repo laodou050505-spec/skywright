@@ -282,7 +282,7 @@ def stele_hf():
     depth = np.load(os.path.join(dd, 'stele_depth.npy')).astype(np.float64) / 1000.0
     gp = os.path.join(dd, 'stele_gold.npy'); gold = np.load(gp).astype(np.float64) if os.path.exists(gp) else None
     T = 0.07
-    ob, hx, Hs = heightfield_slab(depth, meta['grid'], T, 'stele', gold=gold)
+    ob, hx, Hs = heightfield_slab(depth, meta['grid'], T, 'stele', target_tris=120000, gold=gold)
     hy = T / 2
     marble = bpy.data.materials.new('marble'); gold = bpy.data.materials.new('gold')
     ob.data.materials.append(marble); ob.data.materials.append(gold)
@@ -342,14 +342,16 @@ def slab_from(key, T, name, tris):
 
 
 # 台阶：(深度图名, 断口在哪一端, 种子)。中英两版用同一个种子 → 石头形状完全一样，只换刻字
-STEPS = {'step_start': ('L', 21), 'step_endless': ('R', 22), 'step_settings': ('L', 23)}
+import json as _json
+LAYOUT = _json.load(open(os.path.join(HERE, 'cover_layout.json'), encoding='utf-8'))   # 和刻字共用：断口位置 / 深度、封印位置
+STEPS = {k: (v['side'], v['seed']) for k, v in LAYOUT['steps'].items()}
 
 
 def step_block(key, lang):
     """菜单台阶：立面刻字的长条石 + 顶面一圈圆润的踏步边（并集）；一端断掉（断口只到字外 12 mm），边角磕缺"""
     side, seed = STEPS[key]
     T = 0.078
-    ob, hx, Hs, marble, meta = slab_from(f'{key}_{lang}', T, 'step', 70000)
+    ob, hx, Hs, marble, meta = slab_from(f'{key}_{lang}', T, 'step', 40000)
     hy = T / 2
     nos = [(0.0, 0.0), (0.0032, 0.0026, 'q'), (0.0032, 0.0052), (0.0, 0.0080, 'q')]
     rings = [(hx - 0.003, hy - 0.003, Hs - 0.006, 0.0)] + moulding(Hs + 0.0006, nos, hx, hy)
@@ -358,8 +360,7 @@ def step_block(key, lang):
     top = Hs + 0.0086
     x0, x1, z0, z1 = ink_box([f'{key}_zh', f'{key}_en'], meta['grid'], Hs)
     rnd = random.Random(seed)
-    room = (hx - x1) if side == 'R' else (x0 + hx)              # 断口那一端到字的距离
-    a = max(0.008, min(0.06, room - 0.012)); b = a * rnd.uniform(0.35, 0.7)
+    L = LAYOUT['steps'][key]; a, b = L['a'] / 1000, L['b'] / 1000   # 断口深度按布局表（刻字已按它把字放进完好石面里居中）
     sg = 1 if side == 'R' else -1
     boolean(ob, break_line('brk', (sg * (hx - b), top + 0.03), (sg * (hx - a), -0.03), (0.0, Hs / 2), 0.006, seed))
     # 磕缺：顶前棱 / 底前棱，避开字的左右范围
@@ -377,7 +378,7 @@ def step_block(key, lang):
 def quit_stone(lang):
     """退出：一块小碎石，立面刻字；四个角各斜断一刀（断线落在字外 8 mm 以外），比台阶厚重、明显是“掉下来的一块”"""
     T = 0.052
-    ob, hx, Hs, marble, meta = slab_from(f'quit_{lang}', T, 'quit', 40000)
+    ob, hx, Hs, marble, meta = slab_from(f'quit_{lang}', T, 'quit', 25000)
     x0, x1, z0, z1 = ink_box(['quit_zh', 'quit_en'], meta['grid'], Hs)
     mx0, mx1 = x0 + hx - 0.008, hx - x1 - 0.008                  # 左 / 右 到字（留 8 mm）
     mz0, mz1 = z0 - 0.008, Hs - z1 - 0.008                       # 下 / 上
@@ -399,7 +400,7 @@ def seal():
     """“无尽”台阶上的铜月桂封印：浮雕高度图（seal_depth.py）→ 6 mm 厚的板 → 和圆柱求交成圆章（直径 40 mm）；边上磕一处"""
     depth, meta = load_depth('seal')
     T = 0.006
-    ob, hx, Hs = heightfield_slab(depth, meta['grid'], T, 'seal', target_tris=36000)
+    ob, hx, Hs = heightfield_slab(depth, meta['grid'], T, 'seal', target_tris=15000)
     for p in ob.data.polygons: p.material_index = 0
     bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=128, radius1=meta['R'], radius2=meta['R'], depth=T * 4)
     me = bpy.data.meshes.new('disc'); bm.to_mesh(me); bm.free()
@@ -582,6 +583,10 @@ def bake_self(ob, name, res=RES, mat_fn=None):
     except Exception as ex: print('GPU 不可用', ex)
     res7 = (mat_fn or carrara_material)()
     mat, out, em, pr, col, rough = res7[:6]; metal = res7[6] if len(res7) > 6 else None
+    # 布尔会往材质槽里塞空槽（刻刀 / 磕缺小球没有材质）→ 空槽补上，保证槽 0 = 石材、槽 1 = 金箔 / 同材质
+    while len(ob.data.materials) < 2: ob.data.materials.append(None)
+    for i, mm_ in enumerate(ob.data.materials):
+        if mm_ is None: ob.data.materials[i] = bpy.data.materials.new('slot%d' % i)
     keep = list(ob.data.materials)
     # 只换槽里的材质、不清空槽：Blender 5.2 里 materials.clear() 会把每个面的材质编号一起清成 0（11-25 金箔槽因此丢了）
     for i in range(len(ob.material_slots)): ob.material_slots[i].material = mat   # 两个槽都用烘焙材质（金槽也要有底色，Unity 里会换掉）
@@ -650,7 +655,9 @@ for name, fn in BUILDERS.items():
     ob = fn()
     cleanup(ob)
     r = check(ob)
-    for p in ob.data.polygons: p.use_smooth = False
+    # 平滑着色 + 夹角 > 30° 的边标硬边（槽口 / 断口 / 棱）：顶点能共享，导出量少一半以上（11-25 全平直着色时残碑 58 万顶点）
+    for p in ob.data.polygons: p.use_smooth = True
+    ob.data.set_sharp_from_angle(angle=math.radians(30))
     if GEOM_ONLY:
         line = f"{name:14s} 三角面 {r['tris']:6d}  非流形边 {r['nonmanifold']}  退化面 {r['degenerate']}  松散点 {r['loose']}  法线朝里 {r['inside_out']}  金箔面 {r['gold_faces']}"
         print(line, flush=True); REPORT.append(line)
