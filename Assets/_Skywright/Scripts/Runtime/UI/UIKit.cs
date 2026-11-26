@@ -94,7 +94,8 @@ namespace Skywright
         public static LocText Carved(Transform parent, string zh, Vector3 pos, float size, float width = 0.3f, TextAlignmentOptions align = TextAlignmentOptions.Center)
         {
             var lt = Text(parent, zh, pos, size, width, align); lt.carved = true;
-            lt.transform.localRotation = Quaternion.Euler(0, 180f, 0);   // 石件正面朝 +z，TMP 的字朝 −z → 转过来，否则从正面看是镜像 lt.color = new Color(0.86f, 0.64f, 0.30f); lt.Apply();
+            lt.transform.localRotation = Quaternion.Euler(0, 180f, 0);   // 石件正面朝 +z，TMP 的字朝 −z → 转过来，否则从正面看是镜像
+            lt.color = new Color(0.86f, 0.64f, 0.30f); lt.Apply();
             return lt;
         }
 
