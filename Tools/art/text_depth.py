@@ -50,13 +50,30 @@ ITEMS = {
     'ui_plus_zh': ('＋', ZH, 22, None, 0, 50, 50, 2.2, 0),
     # 空白碑（英灵碑名次用刻字着色器写在上面）
     'ui_tablet_zh': ('', ZH, 20, None, 0, 230, 190, 2.0, 0),
+    # ── 11-26 晚：选关页 / 站立提醒页（用户：选关面板太丑、要有设计感高级感）──
+    'ui_title_select_zh': ('选一层', ZH, 38, None, 0.16, 330, 86, 2.8, 0), 'ui_title_select_en': ('CHOOSE A TIER', EN, 17.5, 700, 0.2, 330, 86, 2.4, 0),
+    'ui_title_stand_zh': ('请站着玩', ZH, 40, None, 0.14, 350, 92, 2.8, 0), 'ui_title_stand_en': ('PLEASE STAND', EN, 19, 700, 0.2, 350, 92, 2.4, 0),
+    'ui_ready_zh': ('站好了', ZH, 33, None, 0.10, 0, 0, 2.6, 0),     'ui_ready_en': ('READY', EN, 19.5, 700, 0.2, 0, 0, 2.2, 0),
+    'ui_plate_zh': ('', ZH, 20, None, 0, 290, 72, 2.0, 0),   # 空白名牌：选关时刻上关名（TMP 刻字）
+    'ui_tier1_zh': ('I', EN, 20, 700, 0.12, 0, 0, 2.4, 0),
+    'ui_tier2_zh': ('II', EN, 20, 700, 0.12, 0, 0, 2.4, 0),
+    'ui_tier3_zh': ('III', EN, 20, 700, 0.12, 0, 0, 2.4, 0),
+    'ui_tier4_zh': ('IV', EN, 20, 700, 0.12, 0, 0, 2.4, 0),
+    'ui_tier5_zh': ('V', EN, 20, 700, 0.12, 0, 0, 2.4, 0),
+    'ui_tier6_zh': ('VI', EN, 20, 700, 0.12, 0, 0, 2.4, 0),
+    'ui_tier7_zh': ('VII', EN, 20, 700, 0.12, 0, 0, 2.4, 0),
+    'ui_tier8_zh': ('VIII', EN, 20, 700, 0.12, 0, 0, 2.4, 0),
+    'ui_tier9_zh': ('IX', EN, 20, 700, 0.12, 0, 0, 2.4, 0),
+    'ui_tier10_zh': ('X', EN, 20, 700, 0.12, 0, 0, 2.4, 0),
+    'ui_tier11_zh': ('XI', EN, 20, 700, 0.12, 0, 0, 2.4, 0),
+    'ui_tier12_zh': ('XII', EN, 20, 700, 0.12, 0, 0, 2.4, 0),
 }
 REF = {'ui_minus_zh': '＋', 'ui_plus_zh': '＋'}   # 加减号按“＋”的高度定字号（减号本身只有一道横，按它定会巨大）
 SLOPE = 1.15
 # 台阶：字号、石面、断口、封印统一从 cover_layout.json 读（11-26 用户：注意按钮里文字的排版位置）
 LAYOUT = json.load(open(os.path.join(HERE, 'cover_layout.json'), encoding='utf-8'))
 for _k, _v in LAYOUT['steps'].items():
-    for _lang in ('zh', 'en'):
+    for _lang in _v.get('langs', ('zh', 'en')):
         _t, _fn, _h, _w, _tr, _W, _H, _d, _x = ITEMS[f'{_k}_{_lang}']
         _zh, _en = _v.get('zh_h', LAYOUT['zh_h']), _v.get('en_h', LAYOUT['en_h'])
         ITEMS[f'{_k}_{_lang}'] = (_t, _fn, _zh if _lang == 'zh' else _en, _w, _tr if _lang == 'zh' else LAYOUT['en_track'], _v['W'], _v['H'], _d, 0)

@@ -110,11 +110,14 @@ namespace Skywright
                 }
             }
             if (footprints) footprints.gameObject.SetActive(true);
-            var a = Anchor("Stand", P(0, 0.6f, -0.18f));
-            Slab(a, Vector3.zero, new Vector2(0.42f, 0.2f));
-            UIKit.Text(a, "请站着玩", new Vector3(0, 0.04f, -0.001f), 0.045f, 0.38f);
-            UIKit.Text(a, "面前留出一臂宽的空地", new Vector3(0, -0.015f, -0.001f), 0.018f, 0.38f);
-            Tablet.Make(a, "我站好了", new Vector3(0, -0.13f, -0.01f), new Vector2(0.16f, 0.05f), () =>
+            // 11-26 晚：和封面同一套石件（原来是木板 + 平面字）：“请站着玩”刻字残碑 + 空白名牌刻提示 + “站好了”台阶
+            var tp = P(-0.07f, 0.52f, 0.08f);
+            StoneUI.Stone(pageRoot, "TitleStand", "ui_title_stand", tp, FaceYaw(tp, 5f, -5f));
+            var npos = P(-0.03f, 0.405f, 0.05f);
+            var plate = StoneUI.Stone(pageRoot, "StandPlate", "ui_plate", npos, FaceYaw(npos, 3f, -8f));
+            if (plate) UIKit.Carved(plate.transform, "面前留出一臂宽的空地", StoneUI.OnFace(plate, 0.29f, 0.145f, 0.035f, 0.0006f), 0.019f, 0.27f);
+            var rp = P(0.11f, 0.295f, -0.01f);
+            StoneUI.Button(pageRoot, "Ready", "ui_ready", rp, FaceYaw(rp, -4f, 0f), () =>
             {
                 PlayerPrefs.SetInt("sw_stood_session", 1);
                 if (footprints) StartCoroutine(FadeOut(footprints));
@@ -175,29 +178,67 @@ namespace Skywright
 
         // ───────── 选关：12 层小柱 ─────────
         static readonly string[] Roman = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII" };
+        // ───────── 选关（11-26 晚重做：用户“这个面板太丑，要有设计感和高级感”）─────────
+        //   和封面同一套语言：十二级大理石小台阶排成三排弧形看台（像古希腊剧场的石阶，朝玩家合抱），
+        //   Ⅰ～Ⅳ 最低最近、Ⅸ～Ⅻ 最高最远，一路往上走 = “筑天”；最下一排托着一朵大理石卷云（同封面台阶）。罗马数字是真刻的 V 槽：
+        //   通关 = 金字 + 踏面嵌一枚十六芒金太阳；下一层 = 金字常亮微光；没开 = 不镀金、石色压暗、往下沉 1.2 cm，按了只晃一下。
+        //   看哪一层，左边“选一层”残碑下的名牌刻出“第 Ⅶ 层 · 弹簧”和状态（标题 + 名牌成一列）；右下“返回”碎石（同设置页）。
         void BuildSelect()
         {
-            var a = Anchor("Select", P(0, 0.36f, -0.22f));
-            int n = Levels.All.Count; float h = 0.038f;
-            LocText nameText = null;
+            int n = Levels.All.Count;
+            var tsp = P(-0.52f, 0.56f, 0.31f);
+            StoneUI.Stone(pageRoot, "TitleSelect", "ui_title_select", tsp, FaceYaw(tsp, 9f, -4f));
+            var platePos = P(-0.51f, 0.445f, 0.26f);
+            var plate = StoneUI.Stone(pageRoot, "NamePlate", "ui_plate", platePos, FaceYaw(platePos, 7f, -8f));
+            LocText nameT = null, stateT = null;
+            if (plate)
+            {
+                nameT = UIKit.Carved(plate.transform, "", StoneUI.OnFace(plate, 0.29f, 0.145f, 0.044f, 0.0006f), 0.024f, 0.27f);
+                stateT = UIKit.Carved(plate.transform, "", StoneUI.OnFace(plate, 0.29f, 0.145f, 0.017f, 0.0006f), 0.0155f, 0.27f);
+            }
+            void ShowTier(int li)
+            {
+                if (nameT == null) return;
+                var lv = Levels.Get(li);
+                nameT.keyEn = "Tier " + Roman[li] + "  ·  " + lv.en; nameT.Set("第 " + Roman[li] + " 层  ·  " + lv.zh);
+                string st = li < Cleared ? "已登顶" : li == Cleared ? "下一层" : "尚未开启";
+                stateT.Set(st);
+            }
+            int next = Mathf.Min(Cleared, n - 1);
             for (int i = 0; i < n; i++)
             {
-                int li = i; bool open = i <= Cleared; bool done = i < Cleared;
-                // 两列六层：左列 1～6、右列 7～12（12 层一柱太高，抬头看不全）
-                var t = Tablet.Make(a, null, new Vector3(i < 6 ? -0.11f : 0.11f, (i % 6) * (h + 0.005f), 0), new Vector2(0.13f, h), () => { StartLevel(li); });
-                t.locked = !open;
-                UIKit.Text(t.transform.Find("face"), Roman[i], new Vector3(-0.034f, 0, -0.0012f), 0.019f, 0.06f);
-                if (done) UIKit.Sun(t.transform.Find("face"), "doneSun", new Vector3(0.044f, 0, -0.0012f), 0.0095f, 0.0016f, UIKit.Gold);   // 通关：金色十六芒小太阳
-                var nm = Levels.Get(i);
-                t.gameObject.AddComponent<HoverHook>().onHover = () => { if (nameText) { nameText.keyEn = nm.en; nameText.Set(nm.zh); } };
+                int li = i, row = i / 4, k = i % 4; bool open = i <= Cleared, done = i < Cleared;
+                const float S = 1.25f;                                           // 石墩放大 1.25 倍（10.4 cm → 13 cm 宽，罗马数字 25 mm 高）
+                float r = 0.04f + (k - 1.5f) * 0.148f;                           // 一排四级，间距 14.8 cm；整组右移 4 cm 给左边的标题 + 名牌让位
+                float f = row * 0.115f - 0.6f * (r - 0.04f) * (r - 0.04f);                         // 一排比一排远；弧形：两端朝玩家合抱
+                float up = 0.30f + row * 0.105f + 0.005f * k - (open ? 0f : 0.010f);   // 一排比一排高、每级再略高（往上走）；没开的沉下去
+                var pos = P(r, up, f);
+                var st = StoneUI.Button(pageRoot, "Tier" + (i + 1), "ui_tier" + (i + 1), pos, FaceYaw(pos), () => StartLevel(li), S);
+                if (!st) continue;
+                st.tablet.locked = !open;
+                var stc = st; st.tablet.onLockedPress = () => stc.Wobble();
+                st.ungilded = !open;
+                if (li == next && !done) st.baseGlow = 0.22f;                    // 下一层：金字常亮微光（不闪）
+                if (done)
+                {
+                    var b = st.mesh.bounds;
+                    var sun = UIKit.Sun(st.body, "doneSun", new Vector3(0, b.max.y + 0.0006f, b.center.z + 0.004f), 0.0085f, 0.0014f, UIKit.Gold);
+                    if (sun) sun.transform.localRotation = Quaternion.Euler(90f, 0, 0);   // 平嵌在踏面上
+                }
+                st.tablet.gameObject.AddComponent<HoverHook>().onHover = () => ShowTier(li);
             }
-            var side = Anchor("SelectSide", P(0, 0.69f, -0.22f));
-            Slab(side, Vector3.zero, new Vector2(0.3f, 0.12f));
-            UIKit.Text(side, "选一层", new Vector3(0, 0.028f, -0.001f), 0.024f, 0.28f);
-            var cur = Levels.Get(Mathf.Min(Cleared, n - 1));
-            nameText = UIKit.Text(side, cur.zh, new Vector3(0, -0.018f, -0.001f), 0.019f, 0.28f); nameText.keyEn = cur.en; nameText.Apply();
-            // 返回：标题牌右侧、下沿对齐，字比页标题小（原来字比标题还大；放到两列下方又会被石板挡住）
-            Tablet.Make(side, "返回", new Vector3(0.208f, -0.04f, -0.01f), new Vector2(0.09f, 0.038f), () => Show(Page.Title), null, 0.017f);
+            ShowTier(next);
+            // 最下一排托着一朵大理石卷云（同封面台阶）；云顶离石墩底 4 mm，不穿模
+            var art = CoverArt.I;
+            if (art && art.clouds != null && art.clouds.Length > 0 && art.clouds[0].mesh)
+            {
+                const float CS = 0.9f, CH = 0.252f;
+                var cp = P(0.04f, 0.30f - 0.004f - CH * CS, 0.03f);
+                var ct = new GameObject("TierCloud").transform; ct.SetParent(pageRoot, false); ct.position = cp; ct.rotation = FaceYaw(cp, 180f + 6f); ct.localScale = Vector3.one * CS;
+                ct.gameObject.AddComponent<MeshFilter>().sharedMesh = art.clouds[0].mesh; ct.gameObject.AddComponent<MeshRenderer>().sharedMaterials = art.clouds[0].mats;
+            }
+            var bp = P(0.47f, 0.25f, -0.02f);
+            StoneUI.Button(pageRoot, "Back", "ui_back", bp, FaceYaw(bp, -10f, 6f), () => Show(Page.Title));
         }
 
         // ───────── 设置（11-26 重做：四级刻字台阶朝巨神升上去，和封面同一套）─────────

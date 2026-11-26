@@ -40,7 +40,7 @@ namespace Skywright
             ["叠起古老的石块，顶开你家的天花板"] = "Stack the ancient stones. Break through your ceiling.",
             // 站立提醒
             ["请站着玩"] = "Please play standing",
-            ["面前留出一臂宽的空地"] = "Keep an arm's length of space in front of you",
+            ["面前留出一臂宽的空地"] = "Clear an arm's length around you",
             ["我站好了"] = "I'm standing",
             ["坐着也能玩，站起来手更容易够到"] = "You can play seated, but standing makes it easier to reach",
             // 标题按钮
@@ -51,6 +51,9 @@ namespace Skywright
             ["通关第十二关后开启"] = "Unlocks after Level 12",
             // 选关
             ["选一层"] = "Choose a tier",
+            ["已登顶"] = "Crowned",
+            ["下一层"] = "Next to raise",
+            ["尚未开启"] = "Still sealed",
             ["返回"] = "Back",
             ["第 {0} 关"] = "Level {0}",
             ["未开启"] = "Locked",

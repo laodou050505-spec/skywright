@@ -19,7 +19,7 @@ namespace Skywright
         }
 
         /// <summary>台阶类石件（顶上有一圈踏步边，立面比包围盒前沿缩进 3.2 mm）</summary>
-        public static bool IsStep(string key) => key.StartsWith("ui_row_") || key is "ui_resume" or "ui_retry" or "ui_leave" or "ui_next" or "ui_endless2" or "ui_back_step";
+        public static bool IsStep(string key) => key.StartsWith("ui_row_") || key.StartsWith("ui_tier") || key is "ui_ready" or "ui_resume" or "ui_retry" or "ui_leave" or "ui_next" or "ui_endless2" or "ui_back_step";
 
         /// <summary>能按的石件（台阶 / 碎石 / 小石子）：判定区 = 立面</summary>
         public static CoverStone Button(Transform parent, string name, string key, Vector3 pos, Quaternion faceRot, System.Action onPress, float scale = 1f)

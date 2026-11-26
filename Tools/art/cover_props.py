@@ -360,7 +360,7 @@ def step_block(key, lang):
     cap = rect_loft(rings, 'nosing'); cap.data.materials.append(marble)
     boolean(ob, cap, op='UNION')
     top = Hs + 0.0086
-    x0, x1, z0, z1 = ink_box([f'{key}_zh', f'{key}_en'], meta['grid'], Hs)
+    x0, x1, z0, z1 = ink_box([f'{key}_{l}' for l in Lk.get('langs', ('zh', 'en'))], meta['grid'], Hs)
     if 'label_w' in Lk: x0, x1 = -hx, hx   # 设置台阶：右段要放控件，磕缺也避开整个立面中段
     rnd = random.Random(seed)
     L = LAYOUT['steps'][key]; a, b = L['a'] / 1000, L['b'] / 1000   # 断口深度按布局表（刻字已按它把字放进完好石面里居中）
@@ -413,6 +413,9 @@ CHIPS = {
     'ui_lang_en': (0.018, 8000, 70, ('zh',), 0.6, 0.55),
     'ui_minus': (0.016, 5000, 71, ('zh',), 0.5, 0.45),
     'ui_plus': (0.016, 5000, 72, ('zh',), 0.5, 0.45),
+    'ui_title_select': (0.040, 22000, 74, ('zh', 'en'), 0.8, 1.0),
+    'ui_title_stand': (0.044, 26000, 75, ('zh', 'en'), 0.7, 1.0),
+    'ui_plate': (0.030, 14000, 73, ('zh',), 0.5, 1.0),
 }
 
 
@@ -564,7 +567,7 @@ def p2_cloud():
 
 BUILDERS = {'cover_stele_zh': lambda: stele_hf('zh'), 'cover_stele_en': lambda: stele_hf('en'), 'cover_seal': seal}
 for _k in STEPS:
-    for _l in ('zh', 'en'):
+    for _l in LAYOUT['steps'][_k].get('langs', ('zh', 'en')):
         BUILDERS[f'cover_{_k}_{_l}'] = (lambda k=_k, l=_l: step_block(k, l))
 for _l in ('zh', 'en'):
     BUILDERS[f'cover_quit_{_l}'] = (lambda l=_l: quit_stone(l))
@@ -572,7 +575,7 @@ BUILDERS['cover_cloud'] = p2_cloud
 for _k, _v in CHIPS.items():
     for _l in _v[3]:
         BUILDERS[f'cover_{_k}_{_l}'] = (lambda k=_k, l=_l: chip_stone(k, l))
-RES_OF = {'cover_stele_zh': 2048, 'cover_stele_en': 2048, 'cover_seal': 512, 'cover_cloud': 2048}
+RES_OF = {'cover_stele_zh': 2048, 'cover_stele_en': 2048, 'cover_seal': 512, 'cover_cloud': 2048, **{f'cover_ui_tier{i}_zh': 512 for i in range(1, 13)}}
 MAT_OF = {'cover_seal': 'bronze_material'}   # 函数在后面才定义，这里先记名字   # 其他（台阶 / 碎石）1024：面积小，0.35 mm / 像素已够头显近看
 
 

@@ -241,6 +241,7 @@ namespace Skywright
         public float FaceZ => mesh.bounds.max.z - faceInset;
         public float baseGlow;                   // 常亮（例：当前选中的语言）
         public bool dimGold;                     // 金箔褪成暗铜（例：没选中的语言）
+        public bool ungilded;                    // 没镀金：刻槽只是石色、整块压暗（例：没开启的关）
         MeshFilter mf; MeshRenderer mr; MaterialPropertyBlock mpb; float wobble;
 
         public static CoverStone Make(Transform t, CoverArt.Piece zh, CoverArt.Piece en)
@@ -278,8 +279,15 @@ namespace Skywright
             {
                 mr.GetPropertyBlock(mpb, 1);
                 mpb.SetColor("_EmissionColor", new Color(1.0f, 0.62f, 0.25f) * glow);
-                mpb.SetColor("_BaseColor", dimGold && hov < 0.5f ? new Color(0.36f, 0.31f, 0.26f) : new Color(0.70f, 0.50f, 0.20f));
+                mpb.SetColor("_BaseColor", ungilded ? new Color(0.58f, 0.56f, 0.52f) : dimGold && hov < 0.5f ? new Color(0.36f, 0.31f, 0.26f) : new Color(0.70f, 0.50f, 0.20f));
+                if (ungilded) mpb.SetColor("_EmissionColor", Color.black);
                 mr.SetPropertyBlock(mpb, 1);
+            }
+            if (mr && ungilded) { mr.GetPropertyBlock(mpb, 0); mpb.SetColor("_BaseColor", new Color(0.84f, 0.82f, 0.79f)); mr.SetPropertyBlock(mpb, 0); }
+            if (!seal && wobble > 0f)   // 没封印的石件（没开的关）：按了整块轻轻左右晃一下
+            {
+                wobble = Mathf.MoveTowards(wobble, 0f, dt * 1.8f);
+                body.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(Time.unscaledTime * 24f) * 2.5f * wobble);
             }
             if (seal)
             {
