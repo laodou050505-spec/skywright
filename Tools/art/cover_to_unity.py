@@ -48,7 +48,9 @@ def read_glb(path):
 
 def write(name, glb, texdir=None, albedo_png=None):
     (pos, nrm, tan, uv), subs, js, bin_ = read_glb(glb)
-    head = json.dumps({'vertices': len(pos), 'tangents': tan is not None, 'submeshes': [int(len(s)) for s in subs]}).encode()
+    mp = os.path.join(SRC, 'depth', name.replace('cover_', '', 1) + '_meta.json')
+    sx = json.load(open(mp)).get('seal_x') if os.path.exists(mp) else None   # 无尽台阶：封印中心离石面中心（米，阅读方向向右为正）
+    head = json.dumps({'vertices': len(pos), 'tangents': tan is not None, 'submeshes': [int(len(s)) for s in subs], 'sealX': sx if sx is not None else -999.0}).encode()
     with open(os.path.join(OUT, name + '.bytes'), 'wb') as o:
         o.write(struct.pack('<I', len(head))); o.write(head)
         for arr in ((pos, nrm, tan, uv) if tan is not None else (pos, nrm, uv)): o.write(arr.astype('<f4').tobytes())

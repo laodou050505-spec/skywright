@@ -274,13 +274,13 @@ def heightfield_slab(depth_m, grid, T, name, target_tris=220000, gold=None):
     return ob, (nx - 1) * grid / 2, (ny - 1) * grid
 
 
-def stele_hf():
+def stele_hf(lang='zh'):
     """标题残碑（高度图刻字版）：stele_depth.py 先算好刻字深度（标准 V 形槽）→ 高度图碑身 + 檐口线脚（并集）→ 断口 / 磕缺（差集）"""
     import json, numpy as np
     dd = os.path.join(OUT, 'depth')
-    meta = json.load(open(os.path.join(dd, 'stele_meta.json')))
-    depth = np.load(os.path.join(dd, 'stele_depth.npy')).astype(np.float64) / 1000.0
-    gp = os.path.join(dd, 'stele_gold.npy'); gold = np.load(gp).astype(np.float64) if os.path.exists(gp) else None
+    meta = json.load(open(os.path.join(dd, f'stele_{lang}_meta.json')))   # 中英两版：署名文字不同（Tripo XR 出品 / Tripo XR Developers）
+    depth = np.load(os.path.join(dd, f'stele_{lang}_depth.npy')).astype(np.float64) / 1000.0
+    gp = os.path.join(dd, f'stele_{lang}_gold.npy'); gold = np.load(gp).astype(np.float64) if os.path.exists(gp) else None
     T = 0.07
     ob, hx, Hs = heightfield_slab(depth, meta['grid'], T, 'stele', target_tris=120000, gold=gold)
     hy = T / 2
@@ -417,13 +417,13 @@ def seal():
     return ob
 
 
-BUILDERS = {'cover_stele': stele_hf, 'cover_seal': seal}
+BUILDERS = {'cover_stele_zh': lambda: stele_hf('zh'), 'cover_stele_en': lambda: stele_hf('en'), 'cover_seal': seal}
 for _k in STEPS:
     for _l in ('zh', 'en'):
         BUILDERS[f'cover_{_k}_{_l}'] = (lambda k=_k, l=_l: step_block(k, l))
 for _l in ('zh', 'en'):
     BUILDERS[f'cover_quit_{_l}'] = (lambda l=_l: quit_stone(l))
-RES_OF = {'cover_stele': 2048, 'cover_seal': 512}
+RES_OF = {'cover_stele_zh': 2048, 'cover_stele_en': 2048, 'cover_seal': 512}
 MAT_OF = {'cover_seal': 'bronze_material'}   # 函数在后面才定义，这里先记名字   # 其他（台阶 / 碎石）1024：面积小，0.35 mm / 像素已够头显近看
 
 

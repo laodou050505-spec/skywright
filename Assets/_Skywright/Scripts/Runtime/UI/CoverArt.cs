@@ -13,8 +13,10 @@ namespace Skywright
             public string name;
             public Mesh mesh;
             public Material[] mats;   // 按子网格
+            public float sealX = -999f; // 无尽台阶：封印中心离石面中心（米，阅读方向向右为正；字 + 封印成组居中，中英不同）
         }
-        public Piece titan, stele, seal, quitZh, quitEn;
+        public Piece titan, seal, quitZh, quitEn;
+        public Piece steleZh, steleEn;   // 标题残碑：署名文字分中英（标志 + Tripo XR 出品 / Tripo XR Developers 刻在标题旁）
         public Piece[] stepsZh = new Piece[3], stepsEn = new Piece[3];   // 0 启程 / 1 无尽 / 2 设置
         public Material gold;
 

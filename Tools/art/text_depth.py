@@ -41,8 +41,7 @@ def text_span(name, Wmm, Hmm):
     if not L: return 0.0, float(Wmm)
     brk = (L['a'] + L['b']) / 2                      # 断线在立面中部的位置
     x0, x1 = (brk, float(Wmm)) if L['side'] == 'L' else (0.0, Wmm - brk)
-    if 'seal_from_end' in L: x1 = min(x1, Wmm - L['seal_from_end'] - L['seal_d'] / 2 - LAYOUT['gap_to_seal'])
-    return x0, x1
+    return x0, x1   # 无尽：字 + 封印作为一组在这个范围里居中（见下面），不再把封印钉在右端（11-26：钉在右端时字和封印之间空太大，看着不居中）
 
 
 def font(fn, size, wght):
@@ -95,7 +94,16 @@ for name, (text, fn, h, wght, track, Wmm, Hmm, dmax, xoff) in ITEMS.items():
         td.text((x, int(h / PX)), c, font=f, fill=255); x += a + gap
     bb = tmp.getbbox(); ink = tmp.crop(bb)
     sx0, sx1 = text_span(name, Wmm, Hmm)
-    px0 = int(round(((sx0 + sx1) / 2) / PX - ink.width / 2 + xoff / PX))   # 在完好石面里居中
+    Lk = LAYOUT['steps'].get(name.rsplit('_', 1)[0], {})
+    seal_read = None
+    if 'seal_d' in Lk:
+        gw = ink.width * PX + LAYOUT['gap_to_seal'] + Lk['seal_d']            # 字组 = 字 + 间距 + 封印
+        g0 = (sx0 + sx1) / 2 - gw / 2
+        px0 = int(round(g0 / PX))
+        seal_read = g0 + ink.width * PX + LAYOUT['gap_to_seal'] + Lk['seal_d'] / 2 - Wmm / 2   # 封印中心离石面中心（毫米，阅读方向向右为正）
+        sx1 = g0 + gw   # 留边按整组算
+    else:
+        px0 = int(round(((sx0 + sx1) / 2) / PX - ink.width / 2 + xoff / PX))   # 在完好石面里居中
     py0 = int(round((Hpx - ink.height) / 2 - 1.0 / PX))                      # 竖直居中再往上 1 mm（视觉中心比几何中心略高）
     margin_l, margin_r = px0 * PX - sx0, sx1 - (px0 + ink.width) * PX
     canvas.paste(ink, (px0, py0), ink)
@@ -112,6 +120,7 @@ for name, (text, fn, h, wght, track, Wmm, Hmm, dmax, xoff) in ITEMS.items():
     ix0 = (px0 * PX - Wmm / 2) / 1000; iz1 = (Hmm - py0 * PX) / 1000
     json.dump(dict(W=Wk * GRID / 1000, H=Hk * GRID / 1000, grid=GRID / 1000, nx=Wk, ny=Hk, text=text,
                    ink_mm=[ink.width * PX, ink.height * PX],
-                   ink_box=[ix0, ix0 + ink.width * PX / 1000, iz1 - ink.height * PX / 1000, iz1]), open(os.path.join(OUT, name + '_meta.json'), 'w'), indent=1)
+                   ink_box=[ix0, ix0 + ink.width * PX / 1000, iz1 - ink.height * PX / 1000, iz1],
+                   seal_x=(seal_read / 1000 if seal_read is not None else None)), open(os.path.join(OUT, name + '_meta.json'), 'w'), indent=1)
     Image.fromarray((255 - dg / (dmax / 1000) * 255).clip(0, 255).astype(np.uint8)).save(os.path.join(OUT, name + '_preview.png'))
     print('%-18s %-8s 石面 %d × %d mm  字组 %.0f × %.0f mm  完好区 %.0f～%.0f  左右留边 %.0f / %.0f mm' % (name, text, Wmm, Hmm, ink.width * PX, ink.height * PX, sx0, sx1, margin_l, margin_r))

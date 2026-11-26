@@ -11,6 +11,8 @@ from scipy import ndimage
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, '..', '..', 'ArtSource', 'Fonts')
 OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
+LANG = sys.argv[2] if len(sys.argv) > 2 else 'zh'   # 署名文字分中英：Tripo XR 出品 / Tripo XR Developers
+BRAND = os.path.join(HERE, '..', '..', 'ArtSource', 'Brand')
 PX = 0.1            # 排版精度：0.1 mm / 像素
 GRID = 0.3          # 网格间距（mm），Blender 里按这个采样
 SLOPE, DMAX = 1.15, 3.0     # V 槽坡度（深 / 横）、最深 3 mm
@@ -57,6 +59,35 @@ canvas.paste(tian, (int(round(ox + tx)), int(round(oy + ty))), tian)
 x = ox + ex
 for im in letters:
     canvas.paste(im, (int(round(x)), int(round(oy + ey))), im); x += im.width + track
+# 署名（11-26 用户：标题左边空着，把标志和标题排在一起）：在“筑”下方、“天”左腿左边那块空白里，
+# 上面 TRIPO 标志（官方横版原样，不改形）、下面一行署名（品牌字体：英文 Outfit、中文思源黑体），一起刻成金箔槽，居中于这块空白
+pocket_x0, pocket_x1 = ox + zx, ox + tx - mm(6)
+pocket_y0, pocket_y1 = oy + zh.height + mm(8), oy + rule_y - mm(8)
+logo = Image.open(os.path.join(BRAND, 'tripo_logo_h_800_black.png')).convert('RGBA').split()[-1]
+logo = logo.crop(logo.getbbox())
+lw = mm(58.0); logo = logo.resize((int(lw), int(lw * logo.height / logo.width)), Image.LANCZOS)
+cred = 'Tripo XR 出品' if LANG == 'zh' else 'Tripo XR Developers'
+fo = ImageFont.truetype(os.path.join(FONTS, 'Outfit[wght].ttf'), 400)
+try: fo.set_variation_by_axes([600])
+except Exception: pass
+fz = ImageFont.truetype(os.path.join(FONTS, 'NotoSansSC-Bold.otf'), 400)
+def credit_img(text, cap_mm):
+    # 拉丁部分用 Outfit、汉字用思源黑体，按大写字高定字号；整行裁到墨迹
+    tmp = Image.new('L', (6000, 900), 0); td = ImageDraw.Draw(tmp); x = 100
+    for ch in text:
+        f = fz if ord(ch) > 0x2E80 else fo
+        td.text((x, 200), ch, font=f, fill=255); x += f.getlength(ch)
+    im = tmp.crop(tmp.getbbox())
+    l, t, r, b = fo.getbbox('T'); k = mm(cap_mm) / (b - t)
+    return im.resize((max(1, int(im.width * k)), max(1, int(im.height * k))), Image.LANCZOS)
+ctext = credit_img(cred, 6.0 if LANG == 'zh' else 5.2)
+gap = mm(5.0)
+bh = logo.height + gap + ctext.height
+by = (pocket_y0 + pocket_y1) / 2 - bh / 2
+cx = (pocket_x0 + pocket_x1) / 2
+canvas.paste(logo, (int(round(cx - logo.width / 2)), int(round(by))), logo)
+canvas.paste(ctext, (int(round(cx - ctext.width / 2)), int(round(by + logo.height + gap))), ctext)
+print('署名块 %.0f × %.0f mm，空白区 %.0f × %.0f mm' % (max(logo.width, ctext.width) * PX, bh * PX, (pocket_x1 - pocket_x0) * PX, (pocket_y1 - pocket_y0) * PX))
 # 细刻线：1.6 mm 宽，左端从“筑”左下起笔、右端收于“天”字尾
 d = ImageDraw.Draw(canvas)
 d.rectangle([ox + zx + mm(6), oy + rule_y - mm(0.8), ox + tx + tian.width, oy + rule_y + mm(0.8)], fill=255)
@@ -79,10 +110,10 @@ depth = np.maximum(depth, rr * (1 - np.sqrt(np.clip(1 - t * t, 0, 1))) + 0.35 * 
 k = int(round(GRID / PX))
 Hk, Wk = depth.shape[0] // k, depth.shape[1] // k
 dg = depth[:Hk * k, :Wk * k].reshape(Hk, k, Wk, k).mean(axis=(1, 3))
-np.save(os.path.join(OUT, 'stele_depth.npy'), dg.astype(np.float32))
-np.save(os.path.join(OUT, 'stele_gold.npy'), (textd[:Hk * k, :Wk * k] > 0.05).reshape(Hk, k, Wk, k).mean(axis=(1, 3)).astype(np.float32))
+np.save(os.path.join(OUT, f'stele_{LANG}_depth.npy'), dg.astype(np.float32))
+np.save(os.path.join(OUT, f'stele_{LANG}_gold.npy'), (textd[:Hk * k, :Wk * k] > 0.05).reshape(Hk, k, Wk, k).mean(axis=(1, 3)).astype(np.float32))
 meta = dict(W=Wk * GRID / 1000, H=Hk * GRID / 1000, grid=GRID / 1000, nx=Wk, ny=Hk, dmax=DMAX / 1000,
             text_box_mm=[ML, MT, (gx1 - gx0) * PX + ML, gy1 * PX + MT])
-json.dump(meta, open(os.path.join(OUT, 'stele_meta.json'), 'w'), indent=1)
-Image.fromarray((255 - dg / DMAX * 255).astype(np.uint8)).save(os.path.join(OUT, 'stele_depth_preview.png'))
+json.dump(meta, open(os.path.join(OUT, f'stele_{LANG}_meta.json'), 'w'), indent=1)
+Image.fromarray((255 - dg / DMAX * 255).astype(np.uint8)).save(os.path.join(OUT, f'stele_{LANG}_depth_preview.png'))
 print('碑面 %.3f × %.3f m，网格 %d × %d，字组 %.0f × %.0f mm' % (meta['W'], meta['H'], Wk, Hk, (gx1 - gx0) * PX, gy1 * PX))

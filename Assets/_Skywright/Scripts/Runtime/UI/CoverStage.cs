@@ -130,7 +130,7 @@ namespace Skywright
                 return CoverStone.Make(t, zh, en);
             }
             // 标题残碑（左边、略低于视线，微微后仰）
-            var stele = Stone("Stele", art.stele, null, P(-0.40f, 0.50f, 0.34f), 8f, -4f);
+            var stele = Stone("Stele", art.steleZh, art.steleEn, P(-0.40f, 0.50f, 0.34f), 8f, -4f);   // 标志 + 署名刻在标题旁（不再另挂铜牌）
             // 台阶：从井口上方往巨神的云座一级级升上去（每级往后 8.5 cm、往上 8.5 cm），各级略有错位和偏转，像散落后又被托起的残阶
             System.Action[] acts = { onStart, onEndless, onSettings };
             float[] dx = { 0.02f, -0.015f, 0.01f }, yaw = { -2.5f, 1.8f, -1.2f };
@@ -153,6 +153,7 @@ namespace Skywright
                 seal.gameObject.AddComponent<MeshFilter>().sharedMesh = art.seal.mesh;
                 seal.gameObject.AddComponent<MeshRenderer>().sharedMaterials = art.seal.mats;
                 endless.seal = seal;
+                endless.SendMessage("ApplyLang");   // 按当前语言把封印放到字旁边
                 endless.tablet.onLockedPress = () => endless.Wobble();
                 var hint = UIKit.Text(endless.transform, "通关第十二关后开启", new Vector3(0, -0.014f, b.max.z + 0.002f), 0.0115f, 0.24f);
                 endless.hint = hint;
@@ -196,6 +197,8 @@ namespace Skywright
         {
             var p = Loc.En && en != null && en.mesh ? en : zh;
             if (mf && p != null) { mf.sharedMesh = p.mesh; mr.sharedMaterials = p.mats; }
+            // 封印跟着字走（字 + 封印成组居中，中英字宽不同）。石件正面朝玩家：阅读方向向右 = 本地 −x
+            if (seal && p != null && p.sealX > -900f) { var lp = seal.localPosition; lp.x = -p.sealX; seal.localPosition = lp; }
         }
         public void Wobble() { wobble = 1f; }
 

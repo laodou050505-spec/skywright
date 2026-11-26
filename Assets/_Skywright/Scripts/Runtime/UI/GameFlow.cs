@@ -134,20 +134,7 @@ namespace Skywright
             // 新封面（11-25 擎天巨神）：标题残碑 + 三级台阶（启程 / 无尽 / 设置）+ 退出碎石；语言挪到设置页
             CoverStage.BuildTitle(pageRoot, game, F, Cleared < Levels.All.Count,
                 () => Show(Page.Select), StartEndless, () => Show(Page.Settings), QuitGame);
-            // 署名铜牌：标志在前、文字另起一行（规范第 8 条），放在标题残碑右下
-            var cp = Anchor("Credit", P(-0.20f, 0.47f, 0.30f));
-            var bronze = new Material(Shader.Find("Universal Render Pipeline/Lit")); bronze.SetColor("_BaseColor", new Color(0.45f, 0.3f, 0.17f)); bronze.SetFloat("_Metallic", 0.85f); bronze.SetFloat("_Smoothness", 0.5f);
-            UIKit.Box(cp, "plate", new Vector3(0, 0, 0.004f), new Vector3(0.12f, 0.045f, 0.006f), bronze);
-            if (ui && ui.tripoLogo)
-            {
-                var lg = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(lg.GetComponent<Collider>()); lg.name = "TripoLogo";
-                lg.transform.SetParent(cp, false); lg.transform.localPosition = new Vector3(0, 0.009f, -0.0006f);
-                lg.transform.localScale = new Vector3(0.066f, 0.0165f, 1);
-                var lm = new Material(Shader.Find("Universal Render Pipeline/Unlit")); lm.SetTexture("_BaseMap", ui.tripoLogo); lm.SetColor("_BaseColor", new Color(0.95f, 0.88f, 0.75f));
-                lm.SetFloat("_AlphaClip", 1); lm.SetFloat("_Cutoff", 0.4f); lm.EnableKeyword("_ALPHATEST_ON");
-                lg.GetComponent<Renderer>().sharedMaterial = lm;
-            }
-            var ct = UIKit.Text(cp, "Tripo XR 出品", new Vector3(0, -0.011f, -0.0008f), 0.0085f, 0.11f, TMPro.TextAlignmentOptions.Center, brand: true); ct.color = new Color(0.95f, 0.88f, 0.75f); ct.Apply();
+            // 署名：TRIPO 标志 + “Tripo XR 出品 / Tripo XR Developers”刻在标题残碑上（11-26 用户：标题左边空着，把标志和标题排在一起）
             Sfx.Music("music_title", 0.75f);
         }
 

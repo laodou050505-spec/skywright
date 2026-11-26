@@ -31,7 +31,7 @@ namespace Skywright.EditorTools
             });
             CoverArt.Piece Stone(string n, int texMax = 1024)
             {
-                var p = new CoverArt.Piece { name = n, mesh = MeshOf(n) };
+                var p = new CoverArt.Piece { name = n, mesh = MeshOf(n) }; p.sealX = lastSealX;
                 Tex($"{Dir}/Tex/{n}_albedo.png", true, false, texMax); Tex($"{Dir}/Tex/{n}_normal.png", false, true, texMax); Tex($"{Dir}/Tex/{n}_ms.png", false, false, texMax);
                 var marble = Mat(n, m =>
                 {
@@ -44,7 +44,7 @@ namespace Skywright.EditorTools
                 log.AppendLine($"{n}: 顶点 {p.mesh.vertexCount} 三角面 {p.mesh.triangles.Length / 3} 子网格 {p.mesh.subMeshCount}");
                 return p;
             }
-            art.stele = Stone("cover_stele", 2048);
+            art.steleZh = Stone("cover_stele_zh", 2048); art.steleEn = Stone("cover_stele_en", 2048);
             art.seal = Stone("cover_seal", 512);
             art.quitZh = Stone("cover_quit_zh"); art.quitEn = Stone("cover_quit_en");
             string[] keys = { "start", "endless", "settings" };
@@ -84,7 +84,8 @@ namespace Skywright.EditorTools
             ti.SetPlatformTextureSettings(a); ti.SaveAndReimport();
         }
 
-        [System.Serializable] class Head { public int vertices; public bool tangents; public int[] submeshes; }
+        [System.Serializable] class Head { public int vertices; public bool tangents; public int[] submeshes; public float sealX = -999f; }
+        static float lastSealX;
 
         static Mesh MeshOf(string n)
         {
@@ -94,6 +95,7 @@ namespace Skywright.EditorTools
             var bytes = File.ReadAllBytes($"{Dir}/{n}.bytes");
             int hl = System.BitConverter.ToInt32(bytes, 0);
             var head = JsonUtility.FromJson<Head>(Encoding.UTF8.GetString(bytes, 4, hl));
+            lastSealX = head.sealX;
             int o = 4 + hl, nv = head.vertices;
             float F() { float v = System.BitConverter.ToSingle(bytes, o); o += 4; return v; }
             var pos = new Vector3[nv]; var nrm = new Vector3[nv]; var uv = new Vector2[nv]; Vector4[] tan = null;
