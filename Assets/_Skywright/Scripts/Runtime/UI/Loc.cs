@@ -83,6 +83,22 @@ namespace Skywright
             ["冻结"] = "Freeze",
             ["扶正"] = "Straighten",
             ["换块"] = "Swap",
+            // 11-26 设置 / 结算
+            ["读不到天花板时用这个高度"] = "Used when the ceiling can't be scanned",
+            ["十二层都已登顶"] = "All twelve layers conquered",
+            // 11-26 第 1 关边玩边学
+            ["捏住石块"] = "Pinch a stone",
+            ["伸手到云口，用拇指和食指\n捏住刚落下的石块"] = "Reach to the cloud mouth and\npinch the stone with thumb and index",
+            ["转动石块"] = "Turn the stone",
+            ["像拧门把手那样转手腕：侧翻\n像拧旋钮那样水平转：转向\n每次 90°，转过一半就会吸过去"] = "Twist like a door handle: tip it over\nTurn like a dial: spin it around\n90° steps - past halfway it snaps",
+            ["对准井口"] = "Aim at the well",
+            ["把石块拿到井口正上方\n塔顶会出现金色的落点"] = "Hold the stone above the well\nA golden shadow marks where it lands",
+            ["放下"] = "Let go",
+            ["张开手指，石块落到落点上\n在井口外松手，石块会停在半空，\n可以换个手势再捏"] = "Open your fingers to drop it\nLet go away from the well and it floats,\nso you can re-grip and turn further",
+            ["目标"] = "The goal",
+            ["一块块叠高，直到罗马柱标尺长到顶\n塔稳住 3 秒，就会顶破天花板"] = "Stack until the column gauge is complete\nHold steady for 3 seconds\nand the tower breaks the ceiling",
+            ["累了就歇一歇"] = "Take a break",
+            ["捏一下火盆旁的“暂停”石，\n时间会停下来，塔也不会倒"] = "Pinch the PAUSE stone by the braziers -\ntime stops and the tower stays put",
         };
     }
 }

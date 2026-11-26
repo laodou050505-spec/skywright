@@ -102,9 +102,29 @@ namespace Skywright
 
         public GameFlow flow;
 
+        // ───────── 暂停（11-26 用户：游戏途中要能暂停）：时间冻结（物理 / 风 / 计时 / 出块全停），手里的碎块悬停原地 ─────────
+        public bool Paused { get; private set; }
+#if UNITY_EDITOR
+        public void DebugSetState(GameState s) => SetState(s);
+#endif
+        public System.Action<bool> onPause;
+        public bool CanPause => state is GameState.Playing or GameState.Holding;
+        public void SetPaused(bool on)
+        {
+            if (on == Paused || (on && !CanPause)) return;
+            Paused = on; Time.timeScale = on ? 0f : 1f;
+            if (on && grabber) grabber.ReleaseAll();
+            onPause?.Invoke(on);
+        }
+        void ClearPause() { if (Paused) { Paused = false; Time.timeScale = 1f; onPause?.Invoke(false); } }
+        // 摘下头显 / 切到系统菜单：自动暂停（回来时停在暂停页，不会一回来塔已经倒了）
+        void OnApplicationPause(bool p) { if (p && !Application.isEditor) SetPaused(true); }
+        void OnApplicationFocus(bool f) { if (!f && !Application.isEditor) SetPaused(true); }
+
         /// <summary>回到菜单：停掉出块、清掉塔，塔井里空着（标题页的小螺旋塔由 GameFlow 摆）</summary>
         public void EnterMenu()
         {
+            ClearPause();
             StopAllCoroutines();
             spawner.Clear();
             tower.EndBurst(); tower.ResetTower();
@@ -113,11 +133,12 @@ namespace Skywright
             UpdateLamps();
         }
 
-        public void StartLevel(int i) { Endless = false; carriedFallen = 0; Begin(Levels.Get(Mathf.Clamp(i, 0, Levels.All.Count - 1)), Mathf.Clamp(i, 0, Levels.All.Count - 1)); }
+        public void StartLevel(int i) { ClearPause(); Endless = false; carriedFallen = 0; Begin(Levels.Get(Mathf.Clamp(i, 0, Levels.All.Count - 1)), Mathf.Clamp(i, 0, Levels.All.Count - 1)); }
 
         /// <summary>无尽模式第 stage 层：目标逐层升高；掉块数跨层累计（一共 3 条命）</summary>
         public void StartEndless(int stage, int fallenSoFar)
         {
+            ClearPause();
             Endless = true; EndlessStage = stage; carriedFallen = fallenSoFar;
             Begin(Levels.Endless(stage), levelIndex);
         }

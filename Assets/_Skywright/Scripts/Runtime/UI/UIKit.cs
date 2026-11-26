@@ -90,6 +90,26 @@ namespace Skywright
             return lt;
         }
 
+        /// <summary>刻在石面上的会变的字（数值、关卡名、分数）：和石件的金箔槽同色的旧金，字内侧一圈暗影 → 看着是凹进去的槽</summary>
+        public static LocText Carved(Transform parent, string zh, Vector3 pos, float size, float width = 0.3f, TextAlignmentOptions align = TextAlignmentOptions.Center)
+        {
+            var lt = Text(parent, zh, pos, size, width, align); lt.carved = true;
+            lt.transform.localRotation = Quaternion.Euler(0, 180f, 0);   // 石件正面朝 +z，TMP 的字朝 −z → 转过来，否则从正面看是镜像 lt.color = new Color(0.86f, 0.64f, 0.30f); lt.Apply();
+            return lt;
+        }
+
+        public static void Carve(TMP_Text t)
+        {
+            var m = t.fontMaterial;
+            m.SetColor("_FaceColor", Color.white);
+            m.SetFloat("_OutlineWidth", 0.0f); m.SetFloat("_FaceDilate", 0.05f);
+            m.DisableKeyword("BEVEL_ON");
+            // 内阴影：槽口上沿挡住光 → 字的上半边内侧暗（光从上方来）
+            m.DisableKeyword("UNDERLAY_ON"); m.EnableKeyword("UNDERLAY_INNER");
+            m.SetColor("_UnderlayColor", new Color(0.16f, 0.09f, 0.03f, 0.9f));
+            m.SetFloat("_UnderlayOffsetX", 0f); m.SetFloat("_UnderlayOffsetY", -0.55f); m.SetFloat("_UnderlayDilate", -0.1f); m.SetFloat("_UnderlaySoftness", 0.35f);
+        }
+
         /// <summary>金字材质：金色字面 + 深铜描边 + 轻微浮雕（TMP 的 Bevel）</summary>
         public static void Engrave(TMP_Text t)
         {
@@ -106,6 +126,7 @@ namespace Skywright
     {
         public TextMeshPro tmp; public string key; public float size; public bool brand; public object[] args;
         public string keyEn;   // 直接给好的英文（关卡名这种不在文本表里的）
+        public bool carved;    // 刻字（UIKit.Carve）而不是浮金字
         public Color color = new(1f, 0.84f, 0.5f);
         void OnEnable() { Loc.Changed += Apply; if (tmp) Apply(); }
         void OnDisable() { Loc.Changed -= Apply; }
@@ -121,7 +142,7 @@ namespace Skywright
             tmp.fontSize = size * (en && !brand ? 0.82f : 1f) * 10f;   // TMP 3D 文字：fontSize 10 ≈ 1 米字高的 1/10
             tmp.characterSpacing = en && !brand ? 8f : 2f;
             tmp.color = color;
-            if (!brand) UIKit.Engrave(tmp);
+            if (carved) UIKit.Carve(tmp); else if (!brand) UIKit.Engrave(tmp);
         }
     }
 
@@ -192,7 +213,7 @@ namespace Skywright
 
         void Update()
         {
-            float dt = Time.deltaTime;
+            float dt = Time.unscaledDeltaTime;   // 暂停（timeScale = 0）时按钮照样要有反馈
             hover = Mathf.MoveTowards(hover, Hovered && !locked ? 1f : 0f, dt * 6f);
             press = Mathf.MoveTowards(press, 0f, dt * 4f);
             if (holdSeconds > 0)

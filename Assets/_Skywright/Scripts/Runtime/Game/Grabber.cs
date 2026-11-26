@@ -67,9 +67,17 @@ namespace Skywright
             return m;
         }
 
+        /// <summary>暂停时：手里的碎块悬停原地</summary>
+        public void ReleaseAll()
+        {
+            for (int s = 0; s < 2; s++) { var p = grips[s].piece; grips[s].piece = null; if (p) p.SetFree(PieceState.Hover); }
+            if (ghost) ghost.SetActive(false); if (dropLine) dropLine.gameObject.SetActive(false); Aiming = false;
+        }
+
         void Update()
         {
             if (!input || !tower) return;
+            if (Time.timeScale == 0f) return;   // 暂停：不能抓
             Aiming = false;
             for (int s = 0; s < 2; s++)
             {

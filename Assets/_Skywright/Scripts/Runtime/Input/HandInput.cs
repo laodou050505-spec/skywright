@@ -98,7 +98,7 @@ namespace Skywright
         Hand Smooth(Hand prev, Hand h)
         {
             if (!prev.tracked) return h;
-            float k = 1f - Mathf.Exp(-Time.deltaTime / Mathf.Max(0.001f, T.handSmoothing));
+            float k = 1f - Mathf.Exp(-Time.unscaledDeltaTime / Mathf.Max(0.001f, T.handSmoothing));
             h.pinchPoint = Vector3.Lerp(prev.pinchPoint, h.pinchPoint, k);
             h.rot = Quaternion.Slerp(prev.rot, h.rot, k);
             return h;
@@ -110,7 +110,7 @@ namespace Skywright
             {
                 bool was = hands[s].pinch;
                 var h = SimHand[s];
-                if (!h.tracked) { h.lostFor = hands[s].tracked ? 0.001f : hands[s].lostFor + Time.deltaTime; }
+                if (!h.tracked) { h.lostFor = hands[s].tracked ? 0.001f : hands[s].lostFor + Time.unscaledDeltaTime; }
                 if (h.rot == default) h.rot = Quaternion.identity;
                 hands[s] = h;
                 if (!was && h.pinch) pinchDown[s] = true;
@@ -197,7 +197,7 @@ namespace Skywright
                     }
                 }
             }
-            float k = 1f - Mathf.Exp(-Time.deltaTime / 0.035f);
+            float k = 1f - Mathf.Exp(-Time.unscaledDeltaTime / 0.035f);
             gazeDir = gazeDir == Vector3.zero ? target.direction : Vector3.Slerp(gazeDir, target.direction, k);
             Gaze = new Ray(target.origin, gazeDir.normalized);
         }

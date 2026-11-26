@@ -350,8 +350,9 @@ STEPS = {k: (v['side'], v['seed']) for k, v in LAYOUT['steps'].items()}
 def step_block(key, lang):
     """菜单台阶：立面刻字的长条石 + 顶面一圈圆润的踏步边（并集）；一端断掉（断口只到字外 12 mm），边角磕缺"""
     side, seed = STEPS[key]
-    T = 0.078
-    ob, hx, Hs, marble, meta = slab_from(f'{key}_{lang}', T, 'step', 40000)
+    Lk = LAYOUT['steps'][key]
+    T = Lk.get('T', 0.078)
+    ob, hx, Hs, marble, meta = slab_from(f'{key}_{lang}', T, 'step', Lk.get('tris', 40000))
     hy = T / 2
     nos = [(0.0, 0.0), (0.0032, 0.0026, 'q'), (0.0032, 0.0052), (0.0, 0.0080, 'q')]
     rings = [(hx - 0.003, hy - 0.003, Hs - 0.006, 0.0)] + moulding(Hs + 0.0006, nos, hx, hy)
@@ -359,6 +360,7 @@ def step_block(key, lang):
     boolean(ob, cap, op='UNION')
     top = Hs + 0.0086
     x0, x1, z0, z1 = ink_box([f'{key}_zh', f'{key}_en'], meta['grid'], Hs)
+    if 'label_w' in Lk: x0, x1 = -hx, hx   # 设置台阶：右段要放控件，磕缺也避开整个立面中段
     rnd = random.Random(seed)
     L = LAYOUT['steps'][key]; a, b = L['a'] / 1000, L['b'] / 1000   # 断口深度按布局表（刻字已按它把字放进完好石面里居中）
     sg = 1 if side == 'R' else -1
@@ -396,6 +398,49 @@ def quit_stone(lang):
     return ob
 
 
+# 11-26 界面碎石（四角各断一刀 + 边角磕缺，同“退出”）：名 → (厚 m, 减面目标, 种子, 语言, 断角力度, 磕缺半径倍数)
+CHIPS = {
+    'ui_back': (0.050, 16000, 61, ('zh', 'en'), 1.0, 1.0),
+    'ui_pause': (0.046, 14000, 62, ('zh', 'en'), 1.0, 1.0),
+    'ui_title_settings': (0.040, 22000, 63, ('zh', 'en'), 0.8, 1.0),
+    'ui_title_paused': (0.040, 22000, 64, ('zh', 'en'), 0.8, 1.0),
+    'ui_title_won': (0.044, 26000, 65, ('zh', 'en'), 0.7, 1.0),
+    'ui_title_lost': (0.044, 26000, 66, ('zh', 'en'), 0.9, 1.0),
+    'ui_title_heroes': (0.044, 26000, 67, ('zh', 'en'), 0.7, 1.0),
+    'ui_tablet': (0.036, 20000, 68, ('zh',), 0.5, 1.0),
+    'ui_lang_zh': (0.018, 8000, 69, ('zh',), 0.6, 0.55),
+    'ui_lang_en': (0.018, 8000, 70, ('zh',), 0.6, 0.55),
+    'ui_minus': (0.016, 5000, 71, ('zh',), 0.5, 0.45),
+    'ui_plus': (0.016, 5000, 72, ('zh',), 0.5, 0.45),
+}
+
+
+def chip_stone(key, lang):
+    """通用碎石：立面刻字，四个角各斜断一刀（断线落在字外 6 mm 以外），边角磕缺"""
+    T, tris, seed, langs, brk, chipk = CHIPS[key]
+    ob, hx, Hs, marble, meta = slab_from(f'{key}_{lang}', T, key, tris)
+    if meta['text']:
+        x0, x1, z0, z1 = ink_box([f'{key}_{l}' for l in langs], meta['grid'], Hs)
+    else:   # 空白碑：整面都要留给后写的字，只断很浅的角
+        x0, x1, z0, z1 = -hx + 0.025, hx - 0.025, 0.025, Hs - 0.025
+    m = 0.006
+    mx0, mx1 = x0 + hx - m, hx - x1 - m
+    mz0, mz1 = z0 - m, Hs - z1 - m
+    rnd = random.Random(seed); ctr = (0.0, Hs / 2)
+    for i, (sx, sz, mx, mz) in enumerate(((-1, 1, mx0, mz1), (1, 1, mx1, mz1), (1, -1, mx1, mz0), (-1, -1, mx0, mz0))):
+        if rnd.random() < 0.2 and brk < 0.9: continue          # 残碑类偶尔留一个完整的角
+        a = max(0.003, mx * rnd.uniform(1.2, 1.8) * brk); b = max(0.003, mz * rnd.uniform(1.2, 1.8) * brk)
+        a = min(a, mx * 1.9); b = min(b, mz * 1.9)
+        cx, cz = sx * hx, (Hs if sz > 0 else 0.0)
+        P = (cx - sx * a, cz + sz * 0.01); Q = (cx + sx * 0.01, cz - sz * b)
+        boolean(ob, break_line('q%d' % i, P, Q, ctr, 0.004 * chipk, seed * 7 + i))
+    for i in range(4 if chipk > 0.8 else 2):
+        p = (rnd.uniform(-hx, hx), rnd.choice((-T / 2, T / 2)), rnd.choice((0.0, Hs)))
+        boolean(ob, chip('c%d' % i, p, rnd.uniform(0.005, 0.009) * chipk, seed * 11 + i))
+    print('CHIP %s_%s  %.3f × %.3f × %.3f m' % (key, lang, 2 * hx, Hs, T), flush=True)
+    return ob
+
+
 def seal():
     """“无尽”台阶上的铜月桂封印：浮雕高度图（seal_depth.py）→ 6 mm 厚的板 → 和圆柱求交成圆章（直径 40 mm）；边上磕一处"""
     depth, meta = load_depth('seal')
@@ -423,6 +468,9 @@ for _k in STEPS:
         BUILDERS[f'cover_{_k}_{_l}'] = (lambda k=_k, l=_l: step_block(k, l))
 for _l in ('zh', 'en'):
     BUILDERS[f'cover_quit_{_l}'] = (lambda l=_l: quit_stone(l))
+for _k, _v in CHIPS.items():
+    for _l in _v[3]:
+        BUILDERS[f'cover_{_k}_{_l}'] = (lambda k=_k, l=_l: chip_stone(k, l))
 RES_OF = {'cover_stele_zh': 2048, 'cover_stele_en': 2048, 'cover_seal': 512}
 MAT_OF = {'cover_seal': 'bronze_material'}   # 函数在后面才定义，这里先记名字   # 其他（台阶 / 碎石）1024：面积小，0.35 mm / 像素已够头显近看
 

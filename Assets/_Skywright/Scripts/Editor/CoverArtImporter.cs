@@ -49,6 +49,10 @@ namespace Skywright.EditorTools
             art.quitZh = Stone("cover_quit_zh"); art.quitEn = Stone("cover_quit_en");
             string[] keys = { "start", "endless", "settings" };
             for (int i = 0; i < 3; i++) { art.stepsZh[i] = Stone($"cover_step_{keys[i]}_zh"); art.stepsEn[i] = Stone($"cover_step_{keys[i]}_en"); }
+            // 界面石件：Art/Cover 下所有 cover_ui_*.bytes
+            var uis = new System.Collections.Generic.List<CoverArt.Piece>();
+            foreach (var f in Directory.GetFiles(Dir, "cover_ui_*.bytes")) uis.Add(Stone(Path.GetFileNameWithoutExtension(f), Path.GetFileName(f).StartsWith("cover_ui_minus") || Path.GetFileName(f).StartsWith("cover_ui_plus") ? 256 : 1024));
+            uis.Sort((a, b) => string.CompareOrdinal(a.name, b.name)); art.ui = uis.ToArray();
             // 巨神：只有 Tripo 烘焙的大理石本色（4K），半哑光
             {
                 const string n = "cover_titan";

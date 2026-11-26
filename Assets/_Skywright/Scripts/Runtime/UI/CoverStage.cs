@@ -156,6 +156,7 @@ namespace Skywright
                 endless.SendMessage("ApplyLang");   // 按当前语言把封印放到字旁边
                 endless.tablet.onLockedPress = () => endless.Wobble();
                 var hint = UIKit.Text(endless.transform, "通关第十二关后开启", new Vector3(0, -0.014f, b.max.z + 0.002f), 0.0115f, 0.24f);
+                hint.transform.localRotation = Quaternion.Euler(0, 180f, 0);   // 石件正面朝 +z：字转过来，不然从正面看是镜像
                 endless.hint = hint;
             }
             // 退出：右下单独一块小碎石；注视 + 捏住 1 秒
@@ -164,6 +165,7 @@ namespace Skywright
             q.tablet = Tablet.Custom(HitPoint(q), new Vector2(qb.size.x, qb.size.y), onQuit); q.tablet.holdSeconds = 1.0f;
         }
 
+        public static Transform Hit(CoverStone st) => HitPoint(st);
         /// <summary>注视 / 触碰的判定点放在立面中心（模型原点在底边中点，离字 3 cm 多；三级台阶上下只隔 8.8 cm，判定点不准会看着这级选中那级）</summary>
         static Transform HitPoint(CoverStone st)
         {
@@ -179,6 +181,10 @@ namespace Skywright
         public CoverArt.Piece zh, en;
         public Tablet tablet; public Transform body, seal; public LocText hint;
         public Mesh mesh => mf.sharedMesh;
+        public float faceInset;                  // 台阶类：立面在踏步边后 3.2 mm
+        public float FaceZ => mesh.bounds.max.z - faceInset;
+        public float baseGlow;                   // 常亮（例：当前选中的语言）
+        public bool dimGold;                     // 金箔褪成暗铜（例：没选中的语言）
         MeshFilter mf; MeshRenderer mr; MaterialPropertyBlock mpb; float wobble;
 
         public static CoverStone Make(Transform t, CoverArt.Piece zh, CoverArt.Piece en)
@@ -204,24 +210,25 @@ namespace Skywright
 
         void Update()
         {
-            float dt = Time.deltaTime;
+            float dt = Time.unscaledDeltaTime;
             float hov = tablet ? tablet.HoverAmt : 0f, prs = tablet ? tablet.PressAmt : 0f, hold = tablet ? tablet.HoldAmt : 0f;
             bool locked = tablet && tablet.locked;
             // 滑出：悬停往外 6 mm；按下顿回去（半个正弦）；按住时（退出）细微发颤
-            float shake = hold > 0 ? (Mathf.PerlinNoise(Time.time * 18f, 0.3f) - 0.5f) * 0.0016f * hold : 0f;
+            float shake = hold > 0 ? (Mathf.PerlinNoise(Time.unscaledTime * 18f, 0.3f) - 0.5f) * 0.0016f * hold : 0f;
             body.localPosition = new Vector3(shake, 0, 0.006f * hov - 0.005f * Mathf.Sin(prs * Mathf.PI));
             // 金字：平时只有金属本色；悬停 0.25 秒内暖光亮起，按住时越来越亮
-            float glow = Mathf.Max(hov * 0.55f, hold * 1.4f) * (locked ? 0.35f : 1f);
+            float glow = Mathf.Max(Mathf.Max(hov * 0.55f, hold * 1.4f), baseGlow) * (locked ? 0.35f : 1f);
             if (mr && mr.sharedMaterials.Length > 1)
             {
                 mr.GetPropertyBlock(mpb, 1);
                 mpb.SetColor("_EmissionColor", new Color(1.0f, 0.62f, 0.25f) * glow);
+                mpb.SetColor("_BaseColor", dimGold && hov < 0.5f ? new Color(0.36f, 0.31f, 0.26f) : new Color(0.70f, 0.50f, 0.20f));
                 mr.SetPropertyBlock(mpb, 1);
             }
             if (seal)
             {
                 wobble = Mathf.MoveTowards(wobble, 0f, dt * 1.6f);
-                seal.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(Time.time * 26f) * 7f * wobble);   // 绕自己的正面轴晃
+                seal.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(Time.unscaledTime * 26f) * 7f * wobble);   // 绕自己的正面轴晃
             }
             if (hint && hint.tmp) hint.tmp.alpha = Mathf.MoveTowards(hint.tmp.alpha, (tablet && tablet.Hovered) ? 1f : 0f, dt * 4f);
         }

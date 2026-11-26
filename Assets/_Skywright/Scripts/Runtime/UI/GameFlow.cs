@@ -14,7 +14,7 @@ namespace Skywright
     public class GameFlow : MonoBehaviour
     {
         public SkyGame game;
-        enum Page { None, Stand, Title, Select, Settings, Result, Endless }
+        enum Page { None, Stand, Title, Select, Settings, Result, Endless, Pause }
         Page page = Page.None;
         Transform root, pageRoot, hud, titleTower, footprints;
         Vector3 W; Quaternion F; Vector3 fwd, right;
@@ -27,6 +27,7 @@ namespace Skywright
         public bool InEndless { get; private set; }
         public int endlessStage, endlessScore, endlessFallen;
         LocText scoreText, bestText;
+        CoverStone pauseStone; Tutorial tutorial;
 
         public void Build(SkyGame g, Quaternion facing)
         {
@@ -36,6 +37,7 @@ namespace Skywright
             pointer = gameObject.AddComponent<UIPointer>(); pointer.input = g.input; pointer.grabber = g.grabber;
             g.onState += OnState;
             g.onLevelStarted += OnLevelStarted;
+            g.onPause += OnPause;
             BuildHud();
             cover = CoverStage.Build(root, g, facing);
             scene = GameSceneToggle.Build(g); scene.Snap(false);   // 开场在菜单：场景先收着
@@ -64,14 +66,14 @@ namespace Skywright
         IEnumerator Rise(Transform t)
         {
             var end = t.localPosition; float k = 0;
-            while (t && k < 1) { k = Mathf.MoveTowards(k, 1, Time.deltaTime / 0.5f); t.localPosition = end + Vector3.down * 0.06f * (1 - Mathf.SmoothStep(0, 1, k)); t.localScale = Vector3.one * Mathf.Lerp(0.96f, 1f, k); yield return null; }
+            while (t && k < 1) { k = Mathf.MoveTowards(k, 1, Time.unscaledDeltaTime / 0.5f); t.localPosition = end + Vector3.down * 0.06f * (1 - Mathf.SmoothStep(0, 1, k)); t.localScale = Vector3.one * Mathf.Lerp(0.96f, 1f, k); yield return null; }
         }
         IEnumerator Sink(Transform t)
         {
             foreach (var tb in t.GetComponentsInChildren<Tablet>()) tb.enabled = false;
             Tablet.All.RemoveAll(x => x && x.transform.IsChildOf(t));
             var s = t.localPosition; float k = 0;
-            while (t && k < 1) { k = Mathf.MoveTowards(k, 1, Time.deltaTime / 0.4f); t.localPosition = s + Vector3.down * 0.08f * k; t.localScale = Vector3.one * (1 - 0.6f * k); yield return null; }
+            while (t && k < 1) { k = Mathf.MoveTowards(k, 1, Time.unscaledDeltaTime / 0.4f); t.localPosition = s + Vector3.down * 0.08f * k; t.localScale = Vector3.one * (1 - 0.6f * k); yield return null; }
             if (t) Destroy(t.gameObject);
         }
 
@@ -198,51 +200,130 @@ namespace Skywright
             Tablet.Make(side, "返回", new Vector3(0.208f, -0.04f, -0.01f), new Vector2(0.09f, 0.038f), () => Show(Page.Title), null, 0.017f);
         }
 
-        // ───────── 设置 ─────────
+        // ───────── 设置（11-26 重做：四级刻字台阶朝巨神升上去，和封面同一套）─────────
+        //   从下往上：音乐 / 音效 / 天花板 / 语言。标签刻在台阶左段，右段是控件：
+        //   音量 = “－”小石子 + 10 道金刻度 + “＋”小石子；天花板 = “－” + 刻字数值 + “＋”；语言 = “中文” “ENGLISH”两枚小石子（选中的金字常亮）。
+        //   左边一块“设置”残碑（标题碑的位置），右下一块“返回”碎石（退出碎石的位置）。
+        // 石件（CoverStone）的正面是 +z：转成朝玩家（和 CoverStage 一致；旧石板 Face() 是 +z 背向玩家、字朝 −z）
+        Quaternion FaceYaw(Vector3 pos, float yaw = 0, float pitch = 0)
+        {
+            var to = game.head.transform.position - pos; to.y = 0;
+            return Quaternion.LookRotation(to.sqrMagnitude > 1e-4f ? to.normalized : -fwd, Vector3.up) * Quaternion.Euler(pitch, yaw, 0);
+        }
+
         void BuildSettings()
         {
-            var a = Anchor("Settings", P(0, 0.56f, -0.24f));
-            Slab(a, new Vector3(0, 0.0f, 0), new Vector2(0.46f, 0.34f));   // 石板 y -0.17～0.17（11-25 多了语言一行）
-            UIKit.Text(a, "设置", new Vector3(0, 0.127f, -0.001f), 0.024f, 0.3f);
-            float y = 0.07f;
-            LocText Row(string zh, string val, System.Action minus, System.Action plus)
+            const float RowW = 0.40f;
+            StoneUI.Stone(pageRoot, "TitleSettings", "ui_title_settings", P(-0.40f, 0.52f, 0.30f), FaceYaw(P(-0.40f, 0.52f, 0.30f), 8f, -4f));
+            string[] rows = { "ui_row_music", "ui_row_sound", "ui_row_ceiling", "ui_row_lang" };
+            float[] dx = { 0.015f, -0.01f, 0.012f, -0.006f }, yaw = { -2f, 1.5f, -1.2f, 1.8f };
+            for (int i = 0; i < rows.Length; i++)
             {
-                // 列：标签（右对齐）| − | 数值 | +，整组在石板上居中，左右各留约 4 cm
-                UIKit.Text(a, zh, new Vector3(-0.105f, y, -0.001f), 0.019f, 0.17f, TMPro.TextAlignmentOptions.Right);
-                var v = UIKit.Text(a, val, new Vector3(0.095f, y, -0.001f), 0.019f, 0.09f);
-                Tablet.Make(a, "−", new Vector3(0.025f, y, -0.008f), new Vector2(0.042f, 0.042f), minus, null, 0.026f);
-                Tablet.Make(a, "+", new Vector3(0.165f, y, -0.008f), new Vector2(0.042f, 0.042f), plus, null, 0.026f);
-                y -= 0.058f; return v;
+                var pos = P(0.03f + dx[i], 0.30f + 0.088f * i, 0.02f + 0.086f * i);
+                var row = StoneUI.Stone(pageRoot, "Row" + i, rows[i], pos, FaceYaw(pos, yaw[i]));
+                if (!row) continue;
+                float mid = 0.032f;                       // 立面中线（立面高 64 mm）
+                // 控件区：阅读方向 182～372 mm（左段 172 mm 是标签，右端 ~15 mm 是断口）
+                Vector3 At(float readingMm, float up = 0.032f) => StoneUI.OnFace(row, RowW, readingMm / 1000f, up);
+                switch (i)
+                {
+                    case 0:
+                    case 1:
+                    {
+                        bool music = i == 0;
+                        float Get() => music ? Sfx.MusicVolume : Sfx.SfxVolume;
+                        void SetV(float v) { if (music) Sfx.MusicVolume = Mathf.Clamp01(v); else Sfx.SfxVolume = Mathf.Clamp01(v); }
+                        var meter = StoneUI.Meter(row, At(278, mid), 0.074f);
+                        meter.Set(Mathf.RoundToInt(Get() * 10));
+                        StoneUI.Inlay(row, "Minus", "ui_minus", At(208, mid), () => { SetV(Get() - 0.1f); meter.Set(Mathf.RoundToInt(Get() * 10)); }, 0.86f);
+                        StoneUI.Inlay(row, "Plus", "ui_plus", At(348, mid), () => { SetV(Get() + 0.1f); meter.Set(Mathf.RoundToInt(Get() * 10)); if (!music) Sfx.Play("snap_click", row.transform.position, 0.8f); }, 0.86f);
+                        break;
+                    }
+                    case 2:
+                    {
+                        LocText val = null;
+                        void Show() => val.Set("{0} 米", game.ceiling.ToString("0.00"));
+                        val = UIKit.Carved(row.transform, "", At(278, 0.040f) + Vector3.forward * 0.0006f, 0.019f, 0.09f); Show();
+                        var hint = UIKit.Carved(row.transform, "读不到天花板时用这个高度", At(278, 0.016f) + Vector3.forward * 0.0006f, 0.0072f, 0.10f);
+                        StoneUI.Inlay(row, "Minus", "ui_minus", At(208, mid), () => { game.SetCeiling(game.ceiling - 0.05f); Show(); }, 0.86f);
+                        StoneUI.Inlay(row, "Plus", "ui_plus", At(348, mid), () => { game.SetCeiling(game.ceiling + 0.05f); Show(); }, 0.86f);
+                        break;
+                    }
+                    case 3:
+                    {
+                        CoverStone zh = null, en = null;
+                        void Mark() { if (zh) { zh.baseGlow = Loc.En ? 0 : 0.45f; zh.dimGold = Loc.En; } if (en) { en.baseGlow = Loc.En ? 0.45f : 0; en.dimGold = !Loc.En; } }
+                        zh = StoneUI.Inlay(row, "LangZh", "ui_lang_zh", At(222, mid), () => { Loc.En = false; Mark(); }, 0.74f);
+                        en = StoneUI.Inlay(row, "LangEn", "ui_lang_en", At(316, mid), () => { Loc.En = true; Mark(); }, 0.74f);
+                        Mark();
+                        break;
+                    }
+                }
             }
-            string Pct(float v) => Mathf.RoundToInt(v * 10).ToString();
-            LocText mus = null, sfx = null, ceil = null;
-            mus = Row("音乐", Pct(Sfx.MusicVolume), () => { Sfx.MusicVolume = Mathf.Clamp01(Sfx.MusicVolume - 0.1f); mus.Set(Pct(Sfx.MusicVolume)); }, () => { Sfx.MusicVolume = Mathf.Clamp01(Sfx.MusicVolume + 0.1f); mus.Set(Pct(Sfx.MusicVolume)); });
-            sfx = Row("音效", Pct(Sfx.SfxVolume), () => { Sfx.SfxVolume = Mathf.Clamp01(Sfx.SfxVolume - 0.1f); sfx.Set(Pct(Sfx.SfxVolume)); }, () => { Sfx.SfxVolume = Mathf.Clamp01(Sfx.SfxVolume + 0.1f); sfx.Set(Pct(Sfx.SfxVolume)); });
-            ceil = Row("天花板高度", "", () => { game.SetCeiling(game.ceiling - 0.05f); ceil.Set("{0} 米", game.ceiling.ToString("0.00")); }, () => { game.SetCeiling(game.ceiling + 0.05f); ceil.Set("{0} 米", game.ceiling.ToString("0.00")); });
-            ceil.Set("{0} 米", game.ceiling.ToString("0.00"));
+            var bp = P(0.42f, 0.25f, 0.02f);
+            var back = StoneUI.Button(pageRoot, "Back", "ui_back", bp, FaceYaw(bp, -10f, 6f), () => Show(Page.Title));
+        }
 
-            UIKit.Text(a, "读不到天花板时用这个高度", new Vector3(0.025f, y + 0.026f, -0.001f), 0.0135f, 0.36f);   // 原来 0.95 cm，一臂外看不清
-            y -= 0.014f;   // 给上面那行注释留位置
-            // 语言（11-25 从标题页挪过来）：一块带地球图标的石板，捏一下中英切换；石板上的字按当前语言显示“中文 / English”
-            UIKit.Text(a, "语言", new Vector3(-0.105f, y, -0.001f), 0.019f, 0.17f, TMPro.TextAlignmentOptions.Right);
-            var lang = Tablet.Make(a, "中文", new Vector3(0.095f, y, -0.008f), new Vector2(0.17f, 0.042f), Loc.Toggle, UIArt.I ? UIArt.I.globe : null, 0.018f);
-            if (lang.label) { lang.label.keyEn = "English"; lang.label.Apply(); }
-            Tablet.Make(a, "返回", new Vector3(0, -0.205f, -0.008f), new Vector2(0.11f, 0.044f), () => Show(Page.Title), null, 0.02f);   // 石板下方 1 cm，不压边
+        // ───────── 暂停（11-26 用户：游戏途中要能暂停；“离开”要有设计感）─────────
+        //   局内：火盆旁桌上斜靠一块刻“暂停”的碎石（伸手捏）→ 时间冻结；右前方升起“暂停”残碑 + 三级台阶 继续 / 重来 / 离开。
+        void BuildPause()
+        {
+            InGameStack("ui_title_paused", new (string, System.Action)[]
+            {
+                ("ui_resume", () => game.SetPaused(false)),
+                ("ui_retry", () => { int lv = game.levelIndex; if (InEndless) StartEndless(); else StartLevel(lv); }),
+                ("ui_leave", () => { InEndless = false; game.EnterMenu(); Show(Page.Select); }),
+            });
+        }
+
+        /// <summary>局内的暂停页 / 结算页摆在同一个位置：玩家右前方、火盆和标尺的前面（火盆在右 0.25～0.38 前 −0.14，标尺在右 0.30 前 −0.04）。
+        /// 台阶从近处往塔的方向一级级升，最常用的在最下最近；残碑立在最上面</summary>
+        CoverStone InGameStack(string title, (string key, System.Action act)[] acts)
+        {
+            float[] dx = { 0f, 0.01f, -0.006f }, yaw = { -2f, 1.5f, -1f };
+            for (int i = 0; i < acts.Length; i++)
+            {
+                var p = P(0.17f + dx[i], 0.26f + 0.08f * i, -0.33f + 0.07f * i);
+                StoneUI.Button(pageRoot, "Btn" + i, acts[i].key, p, FaceYaw(p, yaw[i]), acts[i].act);
+            }
+            var tp = P(0.20f, 0.30f + 0.08f * acts.Length, -0.34f + 0.07f * acts.Length);   // 残碑背面离标尺 ≥ 3 cm
+            return StoneUI.Stone(pageRoot, "Title", title, tp, FaceYaw(tp, -3f, -8f));
+        }
+
+        void OnPause(bool on)
+        {
+            if (on)
+            {
+                if (pageRoot) StartCoroutine(Sink(pageRoot));
+                page = Page.Pause; pageRoot = new GameObject("Page_Pause").transform; pageRoot.SetParent(root, false);
+                BuildPause(); StartCoroutine(Rise(pageRoot));
+                if (pauseStone) pauseStone.gameObject.SetActive(false);
+                if (HandInput.Sim) SimHands.Guide((P(0.18f, 0.36f, -0.22f) - game.head.transform.position).normalized, 1.6f);
+            }
+            else
+            {
+                if (page == Page.Pause && pageRoot) { StartCoroutine(Sink(pageRoot)); pageRoot = null; page = Page.None; }
+                if (pauseStone) pauseStone.gameObject.SetActive(true);
+            }
         }
 
         // ───────── 局内 HUD：离开石板、无尽计分碑、手跟丢 / 坐着的提示 ─────────
         void BuildHud()
         {
             hud = new GameObject("HUD").transform; hud.SetParent(root, false);
-            var lv = new GameObject("LeaveAnchor").transform; lv.SetParent(hud, false); lv.position = P(0.42f, 0.06f, -0.2f); lv.rotation = Face(lv.position);
-            var leave = Tablet.Make(lv, "离开", Vector3.zero, new Vector2(0.09f, 0.04f), () => { game.EnterMenu(); InEndless = false; Show(Page.Select); }, null, 0.016f);
-            leave.directOnly = true;
-            var sc = new GameObject("ScoreStele").transform; sc.SetParent(hud, false); sc.position = P(-0.36f, 0.16f, -0.1f); sc.rotation = Face(sc.position);
-            var slab = new GameObject("s").transform; slab.SetParent(sc, false);
-            UIKit.Box(slab, "stele", new Vector3(0, 0, 0.008f), new Vector3(0.13f, 0.1f, 0.016f), UIKit.Marble);
-            scoreText = UIKit.Text(sc, "本局得分 {0}", new Vector3(0, 0.018f, -0.001f), 0.014f, 0.12f);
-            bestText = UIKit.Text(sc, "最高", new Vector3(0, -0.02f, -0.001f), 0.011f, 0.12f);
-            sc.gameObject.SetActive(false);
+            // 暂停碎石：火盆旁桌面上斜靠着（伸手捏；局内只能直接按，免得看着它捏碎块时误触）
+            var pp = P(0.47f, 0.0f, -0.27f);
+            pauseStone = StoneUI.Button(hud, "PauseStone", "ui_pause", pp, FaceYaw(pp, -14f, -16f), () => game.SetPaused(true), 0.9f);
+            if (pauseStone) pauseStone.tablet.directOnly = true;
+            // 无尽计分碑：桌面左侧一块小空白碑，分数刻在上面（会变 → 刻字材质）
+            var scp = P(-0.36f, 0.0f, -0.1f);
+            var sc = StoneUI.Stone(hud, "ScoreStele", "ui_tablet", scp, FaceYaw(scp, 10f, -10f), 0.6f);
+            if (sc)
+            {
+                scoreText = UIKit.Carved(sc.transform, "本局得分 {0}", StoneUI.OnFace(sc, 0.23f, 0.115f, 0.118f, 0.0006f), 0.020f, 0.2f);
+                bestText = UIKit.Carved(sc.transform, "最高", StoneUI.OnFace(sc, 0.23f, 0.115f, 0.062f, 0.0006f), 0.015f, 0.2f);
+                sc.gameObject.SetActive(false);
+            }
             handHintT = new GameObject("HandHint").transform; handHintT.SetParent(root, false);
             handHint = UIKit.Text(handHintT, "把手抬到眼前", Vector3.zero, 0.02f, 0.3f); handHintT.gameObject.SetActive(false);
             sitHintT = new GameObject("SitHint").transform; sitHintT.SetParent(root, false);
@@ -284,6 +365,9 @@ namespace Skywright
             hud.gameObject.SetActive(true);
             hud.Find("ScoreStele").gameObject.SetActive(InEndless);
             resultTimer = -1;
+            // 第 1 关 = 教学关：边玩边学（提示碑立在井口左前方桌上，微微后仰）
+            if (tutorial) tutorial.Stop();
+            if (!InEndless && game.levelIndex == 0) { var tp = P(-0.27f, 0.0f, -0.20f); tutorial = Tutorial.Begin(game, this, root, tp, FaceYaw(tp, 12f, -14f)); }
             Sfx.Music(InEndless ? "music_endless" : "music_play", 0.7f);
         }
 
@@ -334,64 +418,82 @@ namespace Skywright
             t.rotation = Quaternion.LookRotation(t.position - cam.position, Vector3.up);
         }
 
-        // ───────── 结算 ─────────
+        // ───────── 结算（11-26 重做：刻字残碑 + 台阶，和封面同一套；不再用褐色圆盘和飘在空中的字）─────────
+        //   破顶后巨柱立在井口正上方：结算放在巨柱右侧，三级台阶从近处往巨柱方向升上去，残碑立在最上面。
         void ShowResult()
         {
             if (pageRoot) StartCoroutine(Sink(pageRoot));
             page = Page.Result; pageRoot = new GameObject("Page_Result").transform; pageRoot.SetParent(root, false);
             bool won = game.state == GameState.Won;
-            // 破顶后巨柱立在井口正上方，挡住正前方：结算牌放到巨柱右侧、略高于桌面（玩家一转头就看到，不挡着看塔）
-            var a = Anchor("Result", P(0.46f, 0.52f, -0.16f));
+            // 三级台阶：最近最低的是最常用的（下一关 / 重来）
+            var acts = new List<(string key, System.Action act)>();
+            string title;
             if (won && !InEndless)
             {
-                // 铜牌 + 月桂花环
-                var bronze = new Material(Shader.Find("Universal Render Pipeline/Lit")); bronze.SetColor("_BaseColor", new Color(0.62f, 0.42f, 0.22f)); bronze.SetFloat("_Metallic", 0.95f); bronze.SetFloat("_Smoothness", 0.62f);
-                var disc = new GameObject("Medal"); disc.transform.SetParent(a, false); disc.transform.localPosition = new Vector3(0, 0.085f, 0.004f); disc.transform.localRotation = Quaternion.Euler(-90, 0, 0);
-                disc.AddComponent<MeshFilter>().sharedMesh = SkyBreak.ColumnMesh(0.05f, 0.008f, 0, 0, 0, 0, true); disc.AddComponent<MeshRenderer>().sharedMaterial = bronze;
-                var A = PropArt.I;
-                if (A && A.laurel)
-                {
-                    var lr = new GameObject("Laurel"); lr.transform.SetParent(a, false); lr.transform.localPosition = new Vector3(0, 0.085f, -0.002f); lr.transform.localRotation = Quaternion.Euler(-90, 0, 0); lr.transform.localScale = Vector3.one * 0.62f;
-                    var lm = new GameObject("m"); lm.transform.SetParent(lr.transform, false); lm.transform.localPosition = new Vector3(-1.8f * 0.05f, -0.1f * 0.05f, -1.8f * 0.05f);
-                    lm.AddComponent<MeshFilter>().sharedMesh = A.laurel; lm.AddComponent<MeshRenderer>().sharedMaterial = A.laurelMat;
-                }
-                var num = UIKit.Text(a, Roman[game.levelIndex], new Vector3(0, 0.088f, -0.012f), 0.032f, 0.1f); num.color = new Color(1f, 0.9f, 0.7f); num.Apply();
-                UIKit.Text(a, "天穹已开", new Vector3(0, -0.035f, -0.001f), 0.03f, 0.34f);
-                var lvt = UIKit.Text(a, game.Level.zh, new Vector3(0, 0.018f, -0.012f), 0.016f, 0.14f); lvt.keyEn = game.Level.en; lvt.Apply();
                 bool last = game.levelIndex >= Levels.All.Count - 1;
-                if (last) UIKit.Text(a, "十二层都已登顶", new Vector3(0, -0.07f, -0.001f), 0.017f, 0.34f);
-                float y = last ? -0.15f : -0.125f;
-                if (!last) Tablet.Make(a, "下一关", new Vector3(-0.13f, y, -0.01f), new Vector2(0.11f, 0.045f), () => StartLevel(game.levelIndex + 1));
-                else Tablet.Make(a, "无尽", new Vector3(-0.13f, y, -0.01f), new Vector2(0.11f, 0.045f), StartEndless);
-                Tablet.Make(a, "重来", new Vector3(0, y, -0.01f), new Vector2(0.11f, 0.045f), () => StartLevel(game.levelIndex));
-                Tablet.Make(a, "返回", new Vector3(0.13f, y, -0.01f), new Vector2(0.11f, 0.045f), () => { game.EnterMenu(); Show(Page.Select); });
+                acts.Add(last ? ("ui_endless2", (System.Action)StartEndless) : ("ui_next", () => StartLevel(game.levelIndex + 1)));
+                acts.Add(("ui_retry", () => StartLevel(game.levelIndex)));
+                acts.Add(("ui_back_step", () => { game.EnterMenu(); Show(Page.Select); }));
+                title = "ui_title_won";
             }
             else if (!won && !InEndless)
             {
-                Slab(a, Vector3.zero, new Vector2(0.36f, 0.14f));
-                UIKit.Text(a, "塔倒了", new Vector3(0, 0.02f, -0.001f), 0.034f, 0.3f);
-                var lvt2 = UIKit.Text(a, game.Level.zh, new Vector3(0, -0.03f, -0.001f), 0.014f, 0.3f); lvt2.keyEn = game.Level.en; lvt2.Apply();
-                Tablet.Make(a, "重来", new Vector3(-0.07f, -0.11f, -0.01f), new Vector2(0.11f, 0.045f), () => StartLevel(game.levelIndex));
-                Tablet.Make(a, "返回", new Vector3(0.07f, -0.11f, -0.01f), new Vector2(0.11f, 0.045f), () => { game.EnterMenu(); Show(Page.Select); });
+                acts.Add(("ui_retry", () => StartLevel(game.levelIndex)));
+                acts.Add(("ui_back_step", () => { game.EnterMenu(); Show(Page.Select); }));
+                title = "ui_title_lost";
             }
             else
             {
-                // 无尽结束：英灵碑（前 5 名）
-                var top = Top5();
-                Slab(a, new Vector3(0, -0.02f, 0), new Vector2(0.3f, 0.3f));
-                UIKit.Text(a, "英灵碑", new Vector3(0, 0.1f, -0.001f), 0.026f, 0.26f);
-                UIKit.Text(a, "本局得分 {0}", new Vector3(0, 0.06f, -0.001f), 0.016f, 0.26f).Set("本局得分 {0}", endlessScore);
-                for (int i = 0; i < top.Count; i++)
+                acts.Add(("ui_retry", StartEndless));
+                acts.Add(("ui_back_step", () => { InEndless = false; game.EnterMenu(); Show(Page.Title); }));
+                title = "ui_title_heroes";
+            }
+            var plaque = InGameStack(title, acts.ToArray());
+            if (plaque)
+            {
+                float W = plaque.mesh.bounds.size.x;
+                if (won && !InEndless)
                 {
-                    var row = UIKit.Text(a, $"{Roman[i]}   {top[i]}", new Vector3(0, 0.02f - i * 0.03f, -0.001f), 0.015f, 0.2f);
-                    if (top[i] == endlessScore && endlessScore > 0) { row.color = new Color(1f, 0.95f, 0.7f); row.Apply(); }
+                    // 残碑下沿刻上“第 III 层 · 关名”
+                    var lv = UIKit.Carved(plaque.transform, "", StoneUI.OnFace(plaque, 0, 0, 0.014f, 0.0006f) + new Vector3(plaque.mesh.bounds.center.x, 0, 0), 0.0105f, W * 0.8f);
+                    lv.key = $"第 {Roman[game.levelIndex]} 层 · {game.Level.zh}"; lv.keyEn = $"Level {Roman[game.levelIndex]} · {game.Level.en}"; lv.Apply();
+                    if (game.levelIndex >= Levels.All.Count - 1)
+                    {
+                        var all = UIKit.Carved(plaque.transform, "十二层都已登顶", StoneUI.OnFace(plaque, 0, 0, plaque.mesh.bounds.size.y - 0.012f, 0.0006f) + new Vector3(plaque.mesh.bounds.center.x, 0, 0), 0.0095f, W * 0.8f);
+                    }
                 }
-                Tablet.Make(a, "重来", new Vector3(-0.07f, -0.2f, -0.01f), new Vector2(0.11f, 0.045f), StartEndless);
-                Tablet.Make(a, "返回", new Vector3(0.07f, -0.2f, -0.01f), new Vector2(0.11f, 0.045f), () => { InEndless = false; game.EnterMenu(); Show(Page.Title); });
+                else if (!won && !InEndless)
+                {
+                    var lv = UIKit.Carved(plaque.transform, "", StoneUI.OnFace(plaque, 0, 0, 0.014f, 0.0006f) + new Vector3(plaque.mesh.bounds.center.x, 0, 0), 0.0105f, W * 0.8f);
+                    lv.key = game.Level.zh; lv.keyEn = game.Level.en; lv.Apply();
+                }
+                else
+                {
+                    // 英灵碑：残碑旁立一块空白碑，前 5 名刻在上面（本局分数金字常亮）
+                    var top = Top5();
+                    var sp = P(0.47f, 0.30f, -0.30f);
+                    var tab = StoneUI.Stone(pageRoot, "Scores", "ui_tablet", sp, FaceYaw(sp, -8f, -4f), 0.9f);
+                    if (tab)
+                    {
+                        UIKit.Carved(tab.transform, "本局得分 {0}", StoneUI.OnFace(tab, 0.23f, 0.115f, 0.160f, 0.0006f), 0.016f, 0.2f).Set("本局得分 {0}", endlessScore);
+                        for (int i = 0; i < top.Count; i++)
+                        {
+                            var row = UIKit.Carved(tab.transform, $"{Roman[i]}      {top[i]}", StoneUI.OnFace(tab, 0.23f, 0.115f, 0.125f - i * 0.023f, 0.0006f), 0.0125f, 0.16f);
+                            if (top[i] == endlessScore && endlessScore > 0) { row.color = new Color(1f, 0.86f, 0.5f); row.Apply(); }
+                        }
+                    }
+                }
             }
             hud.gameObject.SetActive(false);
             StartCoroutine(Rise(pageRoot));
         }
+
+#if UNITY_EDITOR
+        // 编辑器截图 / 自检用（运行命令不能反射）
+        public void DebugPage(string p) => Show((Page)System.Enum.Parse(typeof(Page), p));
+        public void DebugStart(int lv) => StartLevel(lv);
+        public void DebugResult(GameState s, bool endless = false) { InEndless = endless; game.DebugSetState(s); ShowResult(); }
+#endif
 
         // 无尽分数榜（本机前 5 名）
         static List<int> Top5()

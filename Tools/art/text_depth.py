@@ -24,14 +24,42 @@ ITEMS = {
     'step_endless_en':  ('ENDLESS', EN, 22, 700, 0.26, 300, 66, 2.2, -18),
     'step_settings_en': ('SETTINGS', EN, 21, 700, 0.24, 262, 64, 2.2, 0),
     'quit_en':          ('QUIT', EN, 18, 700, 0.24, 150, 78, 2.0, 0),
+    # ── 11-26 界面石件（字号 / 石面：台阶类由 cover_layout.json 覆盖）──
+    'ui_resume_zh': ('继续', ZH, 33, None, 0.10, 0, 0, 2.6, 0),      'ui_resume_en': ('RESUME', EN, 19.5, 700, 0.2, 0, 0, 2.2, 0),
+    'ui_retry_zh': ('重来', ZH, 33, None, 0.10, 0, 0, 2.6, 0),       'ui_retry_en': ('RETRY', EN, 19.5, 700, 0.2, 0, 0, 2.2, 0),
+    'ui_leave_zh': ('离开', ZH, 33, None, 0.10, 0, 0, 2.6, 0),       'ui_leave_en': ('LEAVE', EN, 19.5, 700, 0.2, 0, 0, 2.2, 0),
+    'ui_next_zh': ('下一关', ZH, 33, None, 0.10, 0, 0, 2.6, 0),      'ui_next_en': ('NEXT', EN, 19.5, 700, 0.2, 0, 0, 2.2, 0),
+    'ui_endless2_zh': ('无尽', ZH, 33, None, 0.10, 0, 0, 2.6, 0),    'ui_endless2_en': ('ENDLESS', EN, 19.5, 700, 0.2, 0, 0, 2.2, 0),
+    'ui_back_step_zh': ('返回', ZH, 33, None, 0.10, 0, 0, 2.6, 0),   'ui_back_step_en': ('BACK', EN, 19.5, 700, 0.2, 0, 0, 2.2, 0),
+    'ui_row_music_zh': ('音乐', ZH, 27, None, 0.10, 0, 0, 2.4, 0),   'ui_row_music_en': ('MUSIC', EN, 15.5, 700, 0.2, 0, 0, 2.0, 0),
+    'ui_row_sound_zh': ('音效', ZH, 27, None, 0.10, 0, 0, 2.4, 0),   'ui_row_sound_en': ('SOUND', EN, 15.5, 700, 0.2, 0, 0, 2.0, 0),
+    'ui_row_ceiling_zh': ('天花板', ZH, 27, None, 0.08, 0, 0, 2.4, 0), 'ui_row_ceiling_en': ('CEILING', EN, 15.5, 700, 0.2, 0, 0, 2.0, 0),
+    'ui_row_lang_zh': ('语言', ZH, 27, None, 0.10, 0, 0, 2.4, 0),    'ui_row_lang_en': ('LANGUAGE', EN, 15.5, 700, 0.16, 0, 0, 2.0, 0),
+    # 碎石 / 残碑（四角断，同“退出”）
+    'ui_back_zh': ('返回', ZH, 26, None, 0.08, 150, 78, 2.2, 0),     'ui_back_en': ('BACK', EN, 18, 700, 0.24, 150, 78, 2.0, 0),
+    'ui_pause_zh': ('暂停', ZH, 24, None, 0.08, 136, 70, 2.2, 0),    'ui_pause_en': ('PAUSE', EN, 16, 700, 0.24, 136, 70, 2.0, 0),
+    'ui_title_settings_zh': ('设置', ZH, 38, None, 0.18, 240, 86, 2.8, 0), 'ui_title_settings_en': ('SETTINGS', EN, 21, 700, 0.26, 240, 86, 2.4, 0),
+    'ui_title_paused_zh': ('暂停', ZH, 38, None, 0.18, 240, 86, 2.8, 0),   'ui_title_paused_en': ('PAUSED', EN, 21, 700, 0.26, 240, 86, 2.4, 0),
+    'ui_title_won_zh': ('天穹已开', ZH, 40, None, 0.14, 360, 92, 2.8, 0),  'ui_title_won_en': ('THE SKY IS OPEN', EN, 17.5, 700, 0.2, 360, 92, 2.4, 0),
+    'ui_title_lost_zh': ('塔倒了', ZH, 40, None, 0.14, 340, 92, 2.8, 0),   'ui_title_lost_en': ('THE TOWER FELL', EN, 17.5, 700, 0.2, 340, 92, 2.4, 0),
+    'ui_title_heroes_zh': ('英灵碑', ZH, 40, None, 0.18, 340, 92, 2.8, 0), 'ui_title_heroes_en': ('HALL OF HEROES', EN, 17.5, 700, 0.2, 340, 92, 2.4, 0),
+    # 单语小石子：语言选项（各用自己的文字）、加减
+    'ui_lang_zh_zh': ('中文', ZH, 22, None, 0.10, 104, 54, 2.2, 0),
+    'ui_lang_en_zh': ('ENGLISH', EN, 13.5, 700, 0.2, 140, 54, 1.8, 0),
+    'ui_minus_zh': ('－', ZH, 22, None, 0, 50, 50, 2.2, 0),
+    'ui_plus_zh': ('＋', ZH, 22, None, 0, 50, 50, 2.2, 0),
+    # 空白碑（英灵碑名次用刻字着色器写在上面）
+    'ui_tablet_zh': ('', ZH, 20, None, 0, 230, 190, 2.0, 0),
 }
+REF = {'ui_minus_zh': '＋', 'ui_plus_zh': '＋'}   # 加减号按“＋”的高度定字号（减号本身只有一道横，按它定会巨大）
 SLOPE = 1.15
 # 台阶：字号、石面、断口、封印统一从 cover_layout.json 读（11-26 用户：注意按钮里文字的排版位置）
 LAYOUT = json.load(open(os.path.join(HERE, 'cover_layout.json'), encoding='utf-8'))
 for _k, _v in LAYOUT['steps'].items():
     for _lang in ('zh', 'en'):
         _t, _fn, _h, _w, _tr, _W, _H, _d, _x = ITEMS[f'{_k}_{_lang}']
-        ITEMS[f'{_k}_{_lang}'] = (_t, _fn, LAYOUT['zh_h'] if _lang == 'zh' else LAYOUT['en_h'], _w, _tr if _lang == 'zh' else LAYOUT['en_track'], _v['W'], _v['H'], _d, 0)
+        _zh, _en = _v.get('zh_h', LAYOUT['zh_h']), _v.get('en_h', LAYOUT['en_h'])
+        ITEMS[f'{_k}_{_lang}'] = (_t, _fn, _zh if _lang == 'zh' else _en, _w, _tr if _lang == 'zh' else LAYOUT['en_track'], _v['W'], _v['H'], _d, 0)
 
 
 def text_span(name, Wmm, Hmm):
@@ -39,6 +67,7 @@ def text_span(name, Wmm, Hmm):
     key = name.rsplit('_', 1)[0]
     L = LAYOUT['steps'].get(key)
     if not L: return 0.0, float(Wmm)
+    if 'label_w' in L: return 8.0, float(L['label_w'])   # 设置台阶：标签只在左端这一段里居中，右段留给控件
     brk = (L['a'] + L['b']) / 2                      # 断线在立面中部的位置
     x0, x1 = (brk, float(Wmm)) if L['side'] == 'L' else (0.0, Wmm - brk)
     return x0, x1   # 无尽：字 + 封印作为一组在这个范围里居中（见下面），不再把封印钉在右端（11-26：钉在右端时字和封印之间空太大，看着不居中）
@@ -84,7 +113,16 @@ for name, (text, fn, h, wght, track, Wmm, Hmm, dmax, xoff) in ITEMS.items():
     if ONLY and name not in ONLY: continue
     Wpx, Hpx = int(round(Wmm / PX)), int(round(Hmm / PX))
     canvas = Image.new('L', (Wpx, Hpx), 0); d = ImageDraw.Draw(canvas)
-    f = glyph(text[0], fn, h, wght)
+    if not text:   # 空白石面：只有磨边和起伏
+        depth = wear(Hpx, Wpx, sum(map(ord, name.rsplit('_', 1)[0])))
+        k = int(round(GRID / PX)); Hk, Wk = depth.shape[0] // k, depth.shape[1] // k
+        dg = depth[:Hk * k, :Wk * k].reshape(Hk, k, Wk, k).mean(axis=(1, 3)) / 1000.0
+        np.save(os.path.join(OUT, name + '_depth.npy'), dg.astype(np.float32))
+        np.save(os.path.join(OUT, name + '_gold.npy'), np.zeros_like(dg, dtype=np.float32))   # 没有字：金箔蒙版全 0（否则按深度 > 0 判字，磨边起伏会让整面变成金箔）
+        json.dump(dict(W=Wk * GRID / 1000, H=Hk * GRID / 1000, grid=GRID / 1000, nx=Wk, ny=Hk, text='', ink_mm=[0, 0],
+                       ink_box=[-0.001, 0.001, Hmm / 2000 - 0.001, Hmm / 2000 + 0.001], seal_x=None), open(os.path.join(OUT, name + '_meta.json'), 'w'), indent=1)
+        print('%-18s 空白石面 %d × %d mm' % (name, Wmm, Hmm)); continue
+    f = glyph(REF.get(name, text[0]), fn, h, wght)
     # 逐字排：字距 = 字高 × track；整组水平居中（+ 偏移），竖直按墨迹居中
     adv = [f.getlength(c) for c in text]; gap = h * track / PX
     total = sum(adv) + gap * (len(text) - 1)

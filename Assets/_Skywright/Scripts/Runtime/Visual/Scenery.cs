@@ -288,14 +288,38 @@ namespace Skywright
                 var gl = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(gl.GetComponent<Collider>()); gl.name = "FireGlow";
                 gl.transform.SetParent(b, false); gl.transform.localPosition = new Vector3(0, 1.4f * U, 0); gl.transform.localScale = Vector3.one * 0.09f;
                 gl.GetComponent<Renderer>().sharedMaterial = A.Glow(A.mist, new Color(1.6f, 0.8f, 0.3f, 0.5f), 1f); glows[i] = gl.transform;
-                var sk = Particles("Smoke", b, A.Glow(A.clouds[2], new Color(0.55f, 0.52f, 0.5f, 0.55f), 0f), 20);
-                sk.transform.localPosition = new Vector3(0, 1.1f * U, 0);
-                var km = sk.main; km.startLifetime = new ParticleSystem.MinMaxCurve(1.4f, 2.2f); km.startSize = new ParticleSystem.MinMaxCurve(0.02f, 0.04f); km.startSpeed = new ParticleSystem.MinMaxCurve(0.03f, 0.05f);
+                // 熄灭的烟（11-26 用户：原来的烟太假 = 画风云贴片一下喷出来）：照片质感烟雾，一缕细烟持续升 3.5 秒，边升边打卷、变宽、变淡；开头飘几粒余烬
+                var sk = Particles("Smoke", b, A.Cloud(A.dustAtlas ? A.dustAtlas : A.clouds[2], new Color(0.82f, 0.80f, 0.78f, 0.30f), 0f), 60);
+                if (A.dustAtlas) CloudSheet(sk, 2, 2, 3);
+                sk.transform.localPosition = new Vector3(0, 1.05f * U, 0);
+                var km = sk.main; km.duration = 3.5f; km.startLifetime = new ParticleSystem.MinMaxCurve(2.2f, 3.2f); km.startSize = new ParticleSystem.MinMaxCurve(0.016f, 0.026f);
+                km.startSpeed = new ParticleSystem.MinMaxCurve(0.035f, 0.06f); km.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2);
                 km.loop = false; km.playOnAwake = false; km.simulationSpace = ParticleSystemSimulationSpace.World;
-                var ke = sk.emission; ke.rateOverTime = 0; ke.SetBursts(new[] { new ParticleSystem.Burst(0, 10), new ParticleSystem.Burst(0.3f, 6) });
-                var ks = sk.shape; ks.shapeType = ParticleSystemShapeType.Cone; ks.angle = 12f; ks.radius = 0.01f; ks.rotation = new Vector3(-90, 0, 0);
-                var ksz = sk.sizeOverLifetime; ksz.enabled = true; ksz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0.6f, 1, 2.2f));
-                FadeInOut(sk, 0.1f);
+                var ke = sk.emission; ke.rateOverTime = new ParticleSystem.MinMaxCurve(14f, new AnimationCurve(new Keyframe(0, 1), new Keyframe(0.25f, 0.8f), new Keyframe(1, 0)));
+                var ks = sk.shape; ks.shapeType = ParticleSystemShapeType.Cone; ks.angle = 4f; ks.radius = 0.006f; ks.rotation = new Vector3(-90, 0, 0);
+                var ksz = sk.sizeOverLifetime; ksz.enabled = true; ksz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0, 0.5f), new Keyframe(0.4f, 1.6f), new Keyframe(1, 3.2f)));
+                var kn = sk.noise; kn.enabled = true; kn.strength = 0.025f; kn.frequency = 1.4f; kn.scrollSpeed = 0.3f; kn.damping = true;
+                var kr = sk.rotationOverLifetime; kr.enabled = true; kr.z = new ParticleSystem.MinMaxCurve(-0.5f, 0.5f);
+                var kv = sk.velocityOverLifetime; kv.enabled = true; kv.space = ParticleSystemSimulationSpace.World; kv.x = new ParticleSystem.MinMaxCurve(-0.004f, 0.006f); kv.y = new ParticleSystem.MinMaxCurve(0.0f, 0.0f); kv.z = new ParticleSystem.MinMaxCurve(-0.004f, 0.004f);
+                var kc = sk.colorOverLifetime; kc.enabled = true;
+                var kg = new Gradient(); kg.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+                    new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, 0.12f), new GradientAlphaKey(0.55f, 0.6f), new GradientAlphaKey(0, 1) });
+                kc.color = kg;
+                sk.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard;
+                // 余烬：几粒橙色火星往上飘、1 秒内暗下去（作为烟的子物体，一起播放）
+                var em = Particles("Embers", sk.transform, A.Glow(A.flame, new Color(2.4f, 1.1f, 0.35f, 1f), 1f), 10);
+                em.transform.localPosition = Vector3.zero;
+                var emm = em.main; emm.duration = 0.6f; emm.loop = false; emm.playOnAwake = false; emm.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.1f);
+                emm.startSize = new ParticleSystem.MinMaxCurve(0.003f, 0.005f); emm.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.1f); emm.simulationSpace = ParticleSystemSimulationSpace.World;
+                emm.gravityModifier = -0.02f;
+                var eme = em.emission; eme.rateOverTime = 0; eme.SetBursts(new[] { new ParticleSystem.Burst(0.05f, 4), new ParticleSystem.Burst(0.35f, 3) });
+                var ems = em.shape; ems.shapeType = ParticleSystemShapeType.Cone; ems.angle = 18f; ems.radius = 0.012f; ems.rotation = new Vector3(-90, 0, 0);
+                var emn = em.noise; emn.enabled = true; emn.strength = 0.03f; emn.frequency = 3f;
+                var ecl = em.colorOverLifetime; ecl.enabled = true;
+                var eg = new Gradient(); eg.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.8f, 0.5f), 0), new GradientColorKey(new Color(0.8f, 0.25f, 0.05f), 1) },
+                    new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(0.8f, 0.5f), new GradientAlphaKey(0, 1) });
+                ecl.color = eg;
+                em.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard;
                 smokes[i] = sk;
             }
         }

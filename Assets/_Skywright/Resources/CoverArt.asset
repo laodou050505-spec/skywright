@@ -91,3 +91,237 @@ MonoBehaviour:
     - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
     sealX: -999
   gold: {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+  ui:
+  - name: cover_ui_back_en
+    mesh: {fileID: 4300000, guid: 5e5b847495a0a40c2a3bda4ab7f8eda3, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 68392ea03936c42e88bd5c619ed6960e, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_back_step_en
+    mesh: {fileID: 4300000, guid: ecce5afeb6b51417a8b327404b410c65, type: 2}
+    mats:
+    - {fileID: 2100000, guid: ee9d253a3e8474c0da499e3eb856790d, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_back_step_zh
+    mesh: {fileID: 4300000, guid: 5ed8ec0348b3140b89721f3082d43fae, type: 2}
+    mats:
+    - {fileID: 2100000, guid: eaf749f0c565e4baa837eda42a60c488, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_back_zh
+    mesh: {fileID: 4300000, guid: f2f0832eea44b4fa592a5235599fb92b, type: 2}
+    mats:
+    - {fileID: 2100000, guid: ef5c47d57f6ba459e85d43c1b914741f, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_endless2_en
+    mesh: {fileID: 4300000, guid: 2b5d3ff302529414b8c870805b5c0f0b, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 488eb076e201f4e72bf45184973d4cee, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_endless2_zh
+    mesh: {fileID: 4300000, guid: c40dcc201227343cfb59f0a26bb34ad6, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 5d23c1e1723e74bedae5d896b6ed9aeb, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_lang_en_zh
+    mesh: {fileID: 4300000, guid: d4e77f1f035874b99834848d94dbc93e, type: 2}
+    mats:
+    - {fileID: 2100000, guid: bb052a199b59c4eb9b8ac1870db5ab8d, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_lang_zh_zh
+    mesh: {fileID: 4300000, guid: f10d3b7daa1844b6f89de779e7e4582b, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 81004d9df516c441aa2d06f2a92330d0, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_leave_en
+    mesh: {fileID: 4300000, guid: 03a3f371ae96f4e18bd80936ac8b0fc7, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 64df9ba868da646a79621f5f7bc0e433, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_leave_zh
+    mesh: {fileID: 4300000, guid: 5b01335c974004e54a21cf7fd664927b, type: 2}
+    mats:
+    - {fileID: 2100000, guid: da4feebdec23143fab51918e34fcc678, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_minus_zh
+    mesh: {fileID: 4300000, guid: f8e9d92364b5349309e146613156a2b2, type: 2}
+    mats:
+    - {fileID: 2100000, guid: d3ba2544a3d8b49f383b4f16082f6ab2, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_next_en
+    mesh: {fileID: 4300000, guid: 28a20946088be4d60b276c381f8947c8, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 7fe807e822ff64977b67d1d5088ea39d, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_next_zh
+    mesh: {fileID: 4300000, guid: e8db7b49c36414c8995eb63c1f049058, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 11bc76afc01e94b5dbd8615b130f9e98, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_pause_en
+    mesh: {fileID: 4300000, guid: 4fee58e4a62fd42afa31508ab1cbfe1c, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 679b8d6b1ab7b49fbb88dbd51a600eac, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_pause_zh
+    mesh: {fileID: 4300000, guid: 98d66fe97e6654b3e868b6d33b57459f, type: 2}
+    mats:
+    - {fileID: 2100000, guid: b49898bad52c748bd8770a39a6d2f22d, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_plus_zh
+    mesh: {fileID: 4300000, guid: 19f2ef1ce0e814d2ea408b006d80f5dc, type: 2}
+    mats:
+    - {fileID: 2100000, guid: adf4c693e16964b7e8a06aa8074f2c67, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_resume_en
+    mesh: {fileID: 4300000, guid: f4a72d4826c9b442c827b2877f7299fa, type: 2}
+    mats:
+    - {fileID: 2100000, guid: aa1571d11c89f44babe99562ec549136, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_resume_zh
+    mesh: {fileID: 4300000, guid: c60d70bc688eb472da7d38f08a9cf462, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 22812c9e82fb347c98611dcffc962ba0, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_retry_en
+    mesh: {fileID: 4300000, guid: 0f33abfc006c645c8a469550452f7499, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 113c90babfe664f2a89ecf92ca2c31d8, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_retry_zh
+    mesh: {fileID: 4300000, guid: 7e417849c346040a48e701ccedac3a60, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 42a4f8308abfe4fe3800e8e84c368d7b, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_row_ceiling_en
+    mesh: {fileID: 4300000, guid: 27c8feddc27fc4764a66ecc7096f7312, type: 2}
+    mats:
+    - {fileID: 2100000, guid: dab72c3eb579d4bf79bb61d38c491607, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_row_ceiling_zh
+    mesh: {fileID: 4300000, guid: 2ac5667c6f61a407cb505fe721801027, type: 2}
+    mats:
+    - {fileID: 2100000, guid: acd10874a516e49bcb1d44fda3f86e2a, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_row_lang_en
+    mesh: {fileID: 4300000, guid: e6072b02f953f4de2a11db0fbb2bfe56, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 87b12f02eb2044bb3974d2a26358cf20, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_row_lang_zh
+    mesh: {fileID: 4300000, guid: 69c1bd3fc3ef04381a61f2a8c9052b48, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 805acbdce1dad4eca8e4aa2de742b3a1, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_row_music_en
+    mesh: {fileID: 4300000, guid: 30ab9647d955745afabecdec46d1d79c, type: 2}
+    mats:
+    - {fileID: 2100000, guid: f7e3e13b80bb842148157cca7c3152e1, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_row_music_zh
+    mesh: {fileID: 4300000, guid: 1453b265f1f474d3aaa64ce2ca7b246c, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 9003fc58378aa4c929e0c3d0eee02bc3, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_row_sound_en
+    mesh: {fileID: 4300000, guid: 25cc592419947432791cbc3e221b68d5, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 6b27e25b5b1184e8ba4b7568c35ee7c0, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_row_sound_zh
+    mesh: {fileID: 4300000, guid: a9c9cbcfe0b1b400ebf5c89f9b04a435, type: 2}
+    mats:
+    - {fileID: 2100000, guid: d3cde0cb353f349dd82612d06883b9b4, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_tablet_zh
+    mesh: {fileID: 4300000, guid: 860e90186267c43c18fdd52a17eb2e06, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 8a60cafd830f64313961346c3b7f133c, type: 2}
+    sealX: -999
+  - name: cover_ui_title_heroes_en
+    mesh: {fileID: 4300000, guid: 418679e7cf4f84cc3bd62e61dd5ed465, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 0e2ec3a200c5e4637b35b902db68c38b, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_title_heroes_zh
+    mesh: {fileID: 4300000, guid: 2fdae5f1ab719460e8030a940f2ccf40, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 12e107124d2b843e08cbe826fd8b8dc3, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_title_lost_en
+    mesh: {fileID: 4300000, guid: b97fb00aa286a4866837f4a56094faa6, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 35b76125b694848aca3a816407d14faa, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_title_lost_zh
+    mesh: {fileID: 4300000, guid: 4fb2ae0a1292c439283f06ebd378a921, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 53d2ee2a9e69f49edaacd128a7854396, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_title_paused_en
+    mesh: {fileID: 4300000, guid: 459492705b3954d74b19554dc02b27eb, type: 2}
+    mats:
+    - {fileID: 2100000, guid: d2aaf8d8b623b48c8b7bf0633947a981, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_title_paused_zh
+    mesh: {fileID: 4300000, guid: 8e3de770e67904ec9bae2985cc0f1256, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 2a0cc508933ab4ce8aaed7b392cc7e3b, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_title_settings_en
+    mesh: {fileID: 4300000, guid: 0cb8c98d015954121ba2e36630f854f8, type: 2}
+    mats:
+    - {fileID: 2100000, guid: e0df9919c34504d2e809b009a90a0e16, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_title_settings_zh
+    mesh: {fileID: 4300000, guid: 31bced139dac24470966e44c1551f7b5, type: 2}
+    mats:
+    - {fileID: 2100000, guid: abb6a02d85cf441fab8352d2c45aef73, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_title_won_en
+    mesh: {fileID: 4300000, guid: be8da307e4091406faf325cfc54d00b5, type: 2}
+    mats:
+    - {fileID: 2100000, guid: a452b26126c824a6ebbc59911f193116, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_title_won_zh
+    mesh: {fileID: 4300000, guid: 7e8a701c3b7d24c6f8a98e9a9b2d9fd6, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 830d065955b53493bbfb7c90821a5df3, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999

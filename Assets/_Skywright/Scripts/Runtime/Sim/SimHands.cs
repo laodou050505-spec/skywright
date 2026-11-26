@@ -84,7 +84,7 @@ namespace Skywright
         {
             var kb = Keyboard.current; var ms = Mouse.current;
             if (kb == null || ms == null || !Application.isFocused) return;   // 编辑器没焦点时不读键盘（否则别的窗口打字会把头挪走）
-            float dt = Time.deltaTime;
+            float dt = Time.unscaledDeltaTime;
             var t = cam.transform;
             // 走动：W/S/A/D 随时可用（Shift 加速），Space / Ctrl 升降
             var fwd = Vector3.ProjectOnPlane(t.forward, Vector3.up).normalized; var right = Vector3.Cross(Vector3.up, fwd);

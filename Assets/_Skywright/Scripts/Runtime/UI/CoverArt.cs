@@ -19,6 +19,15 @@ namespace Skywright
         public Piece steleZh, steleEn;   // 标题残碑：署名文字分中英（标志 + Tripo XR 出品 / Tripo XR Developers 刻在标题旁）
         public Piece[] stepsZh = new Piece[3], stepsEn = new Piece[3];   // 0 启程 / 1 无尽 / 2 设置
         public Material gold;
+        public Piece[] ui = new Piece[0];   // 11-26 界面石件（cover_ui_*：设置 / 暂停 / 结算的台阶、残碑、碎石、小石子）
+
+        /// <summary>界面石件：按键名取中英两版（单语小石子只有 _zh，英文也用它）</summary>
+        public (Piece zh, Piece en) Ui(string key)
+        {
+            Piece z = null, e = null;
+            foreach (var p in ui) { if (p == null) continue; if (p.name == $"cover_{key}_zh") z = p; else if (p.name == $"cover_{key}_en") e = p; }
+            return (z, e ?? z);
+        }
 
         static CoverArt cached; static bool tried;
         public static CoverArt I { get { if (!cached && !tried) { tried = true; cached = Resources.Load<CoverArt>("CoverArt"); } return cached; } }
