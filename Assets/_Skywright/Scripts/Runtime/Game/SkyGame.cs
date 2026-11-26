@@ -57,8 +57,12 @@ namespace Skywright
             {
                 var tpd = head.GetComponent<UnityEngine.InputSystem.XR.TrackedPoseDriver>();
                 if (tpd) tpd.enabled = false;
-                head.transform.SetPositionAndRotation(standPoint + Vector3.up * simHeadHeight, Quaternion.LookRotation(new Vector3(0, -0.9f, 1f)));
+                // 开场在菜单：看封面（往下 14°：台阶、退出、残碑、巨神都在画面里）；Backspace 回到这里。
+                // 上下视场 80° 接近头显（默认 60° 时平视看不到下面的按钮）
+                head.fieldOfView = 80f;
+                head.transform.SetPositionAndRotation(standPoint + Vector3.up * simHeadHeight, Quaternion.LookRotation(new Vector3(0, -0.25f, 1f)));
                 simHead = head.transform;
+                SimHands.SetHome(head.transform.position, head.transform.rotation);
                 BuildEditorRoom();
             }
             if (PlayerPrefs.HasKey("sw_ceiling")) ceiling = PlayerPrefs.GetFloat("sw_ceiling");
@@ -164,14 +168,22 @@ namespace Skywright
                 { Sfx.Play("tower_creak", p.Center, 0.55f); creakCd = 4f; return; }
         }
 
-        Transform simHead;
+        Transform simHead; GameState guidedState = (GameState)(-1);
         void Update()
         {
-            // 编辑器里：破顶 / 结算时模拟头慢慢抬起来看塔（真人也会抬头；不抬头的话结算牌在视野外）
-            if (simHead && HandInput.Sim)
+            // 编辑器里：状态切换时引导模拟头转过去一次（开局低头看井口、破顶 / 结算抬头看塔、回菜单平视封面）。
+            // 11-26 以前是每帧都往回拉，用户右键转头时一直被抢方向（“鼠标难操作”）；现在手动一转头引导就取消
+            if (simHead && HandInput.Sim && state != guidedState)
             {
-                var look = state is GameState.Burst or GameState.Won ? new Vector3(0, 0.25f, 1f) : new Vector3(0, -0.9f, 1f);
-                simHead.rotation = Quaternion.Slerp(simHead.rotation, Quaternion.LookRotation(look), 1 - Mathf.Exp(-Time.deltaTime * 1.2f));
+                guidedState = state;
+                Vector3? look = state switch
+                {
+                    GameState.Burst or GameState.Won => new Vector3(0, 0.25f, 1f),
+                    GameState.Playing => new Vector3(0, -0.9f, 1f),
+                    GameState.Menu => new Vector3(0, -0.25f, 1f),
+                    _ => (Vector3?)null
+                };
+                if (look.HasValue) SimHands.Guide(look.Value, 1.6f);
             }
             UpdateRuler();
             Creak();

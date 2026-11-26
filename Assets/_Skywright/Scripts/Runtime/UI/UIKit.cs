@@ -198,7 +198,7 @@ namespace Skywright
             if (holdSeconds > 0)
             {
                 var hi = HandInput.Instance;
-                bool pinching = hi && ((hi.hands[0].tracked && hi.hands[0].pinch) || (hi.hands[1].tracked && hi.hands[1].pinch));
+                bool pinching = UIPointer.MouseHeld || (hi && ((hi.hands[0].tracked && hi.hands[0].pinch) || (hi.hands[1].tracked && hi.hands[1].pinch)));   // 编辑器：按住左键也算捏住
                 if (holding && Hovered && pinching)
                 {
                     HoldAmt = Mathf.MoveTowards(HoldAmt, 1f, dt / holdSeconds);
@@ -222,9 +222,53 @@ namespace Skywright
     {
         public HandInput input; public Grabber grabber;
         public Tablet Hovered { get; private set; }
+        // ── 编辑器鼠标（11-26：用户说鼠标难操作）：鼠标指着哪个按钮就高亮哪个，左键单击按下，按住左键 = 按住类按钮的“捏住” ──
+        public static bool MouseOnUI { get; private set; }   // 鼠标指着按钮或正按着按钮（SimHands 据此不让手去捏）
+        public static bool MouseHeld { get; private set; }   // 左键在某个按钮上按下后一直按着
+        Tablet mouseDownOn;
+
+        /// <summary>鼠标下的按钮：把按钮四个角投到屏幕上，鼠标在这个四边形的包围框里就算指着；重叠时取离镜头最近的</summary>
+        public Tablet MouseTablet(Camera cam, Vector2 mp)
+        {
+            Tablet best = null; float bestD = float.MaxValue;
+            foreach (var t in Tablet.All)
+            {
+                if (!t || !t.isActiveAndEnabled) continue;
+                var tr = t.transform; var c = tr.position;
+                var ex = tr.right * t.size.x * 0.5f; var ey = tr.up * t.size.y * 0.5f;
+                float x0 = float.MaxValue, x1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue; bool behind = false;
+                foreach (var k in new[] { c + ex + ey, c + ex - ey, c - ex + ey, c - ex - ey })
+                {
+                    var sp = cam.WorldToScreenPoint(k); if (sp.z <= 0) { behind = true; break; }
+                    x0 = Mathf.Min(x0, sp.x); x1 = Mathf.Max(x1, sp.x); y0 = Mathf.Min(y0, sp.y); y1 = Mathf.Max(y1, sp.y);
+                }
+                if (behind || mp.x < x0 || mp.x > x1 || mp.y < y0 || mp.y > y1) continue;
+                float d = Vector3.Distance(cam.transform.position, c);
+                if (d < bestD) { bestD = d; best = t; }
+            }
+            return best;
+        }
+
+        bool MouseUpdate()
+        {
+            var ms = UnityEngine.InputSystem.Mouse.current;
+            if (!HandInput.Sim || SimHands.scripted || ms == null || !input.cam || !Application.isFocused) { MouseOnUI = MouseHeld = false; mouseDownOn = null; return false; }
+            var mp = ms.position.ReadValue();
+            var hit = ms.rightButton.isPressed ? null : MouseTablet(input.cam, mp);   // 右键转头时不选按钮
+            if (ms.leftButton.wasPressedThisFrame && hit) { mouseDownOn = hit; hit.Press(); }
+            if (!ms.leftButton.isPressed) mouseDownOn = null;
+            MouseHeld = mouseDownOn && mouseDownOn == hit;
+            MouseOnUI = hit || mouseDownOn;
+            foreach (var t in Tablet.All) if (t) t.Hovered = t == hit;
+            if (hit != Hovered && hit) Sfx.Play("ui_hover", hit.transform.position, 0.35f);
+            Hovered = hit;
+            return true;   // 编辑器手动模式：只用鼠标指点（不再用镜头正中当注视，否则屏幕中间的按钮会莫名其妙亮起来）
+        }
+
         void Update()
         {
             if (!input) return;
+            if (MouseUpdate()) return;
             Tablet best = null; float bestS = float.MaxValue; bool bestDirect = false;
             foreach (var t in Tablet.All)
             {
