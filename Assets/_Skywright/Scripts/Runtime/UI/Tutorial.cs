@@ -18,7 +18,7 @@ namespace Skywright
         Piece held;
         public bool Running => step >= 0 && step < 99;
 
-        public static Tutorial Begin(SkyGame g, GameFlow f, Transform parent, Vector3 pos, Quaternion rot)
+        public static Tutorial Begin(SkyGame g, GameFlow f, Transform parent, Vector3 pos, Quaternion rot, float delay = 0f)
         {
             var t = new GameObject("Tutorial").AddComponent<Tutorial>(); t.transform.SetParent(parent, false);
             t.game = g; t.flow = f;
@@ -30,7 +30,7 @@ namespace Skywright
                 t.body.tmp.lineSpacing = 18f;
             }
             g.grabber.onGrabbed += t.OnGrab; g.grabber.onDropped += t.OnDrop; g.grabber.onSnapClick += t.OnSnap;
-            t.StartCoroutine(t.Rise(true));
+            t.StartCoroutine(t.Rise(true, delay));
             t.Go(0);
             return t;
         }
@@ -73,11 +73,12 @@ namespace Skywright
             title.tmp.alpha = body.tmp.alpha = 1;
         }
 
-        IEnumerator Rise(bool up)
+        IEnumerator Rise(bool up, float delay = 0f)
         {
             if (!stone) yield break;
             var t = stone.transform; var end = t.localPosition; float h = 0.14f;
             if (up) t.localPosition = end + Vector3.down * h;
+            if (up && delay > 0) { stone.gameObject.SetActive(false); yield return new WaitForSeconds(delay); stone.gameObject.SetActive(true); }   // 重来时等旧碑沉完（不重叠）
             var from = t.localPosition; var to = up ? end : end + Vector3.down * h;
             for (float k = 0; k < 1; k += Time.deltaTime / 0.7f) { float e = k * k * (3 - 2 * k); t.localPosition = Vector3.Lerp(from, to, e); yield return null; }
             t.localPosition = to;

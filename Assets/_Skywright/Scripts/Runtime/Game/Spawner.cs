@@ -85,7 +85,6 @@ namespace Skywright
         public bool SwapCurrent()
         {
             if (!current || current.state == PieceState.Held || !preview) return false;
-            Sfx.Play("spawn", current.Center, 0.7f);
             Destroy(current.gameObject); current = null; spawned--;
             Spawn();
             return true;

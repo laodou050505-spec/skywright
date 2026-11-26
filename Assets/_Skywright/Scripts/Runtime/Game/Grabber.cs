@@ -83,7 +83,7 @@ namespace Skywright
             {
                 var h = input.hands[s];
                 var g = grips[s];
-                if (g.piece && !g.piece) g.piece = null;
+                if (!g.piece) g.piece = null;   // 手里的块被销毁（散落清理 / 换块）后清掉引用
                 if (g.piece == null && input.pinchDown[s] && h.tracked) TryGrab(s, h);
                 if (g.piece != null)
                 {

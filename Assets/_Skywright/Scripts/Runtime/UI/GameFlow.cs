@@ -272,7 +272,7 @@ namespace Skywright
             {
                 ("ui_resume", () => game.SetPaused(false)),
                 ("ui_retry", () => { int lv = game.levelIndex; if (InEndless) StartEndless(); else StartLevel(lv); }),
-                ("ui_leave", () => { InEndless = false; game.EnterMenu(); Show(Page.Select); }),
+                ("ui_leave", () => { if (InEndless) SaveScore(); InEndless = false; game.EnterMenu(); Show(Page.Select); }),
             });
         }
 
@@ -366,8 +366,8 @@ namespace Skywright
             hud.Find("ScoreStele").gameObject.SetActive(InEndless);
             resultTimer = -1;
             // 第 1 关 = 教学关：边玩边学（提示碑立在井口左前方桌上，微微后仰）
-            if (tutorial) tutorial.Stop();
-            if (!InEndless && game.levelIndex == 0) { var tp = P(-0.27f, 0.0f, -0.20f); tutorial = Tutorial.Begin(game, this, root, tp, FaceYaw(tp, 12f, -14f)); }
+            bool hadTut = tutorial; if (tutorial) tutorial.Stop();
+            if (!InEndless && game.levelIndex == 0) { var tp = P(-0.27f, 0.0f, -0.20f); tutorial = Tutorial.Begin(game, this, root, tp, FaceYaw(tp, 12f, -14f), hadTut ? 0.75f : 0f); }
             Sfx.Music(InEndless ? "music_endless" : "music_play", 0.7f);
         }
 
@@ -394,7 +394,7 @@ namespace Skywright
             if (!game) return;
             float dt = Time.deltaTime;
             if (resultTimer > 0 && (resultTimer -= dt) <= 0) ShowResult();
-            if (InEndless && scoreText) { scoreText.Set("本局得分 {0}", endlessScore); bestText.Set(Loc.T("最高") + " " + Best()); }
+            if (InEndless && scoreText) { scoreText.Set("本局得分 {0}", endlessScore); bestText.Set("最高 {0}", Best()); }
             // 手跟丢超过 2.5 秒：在视野下方浮出提示（规范第 4 条）
             bool playing = game.state is GameState.Playing or GameState.Holding;
             var inp = game.input;

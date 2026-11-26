@@ -75,6 +75,7 @@ namespace Skywright
             ["高度"] = "Height",
             ["得分"] = "Score",
             ["最高"] = "Best",
+            ["最高 {0}"] = "Best {0}",
             ["第 {0} 层天空"] = "Sky layer {0}",
             ["英灵碑"] = "Hall of Heroes",
             ["本局得分 {0}"] = "Score {0}",
@@ -84,8 +85,6 @@ namespace Skywright
             ["扶正"] = "Straighten",
             ["换块"] = "Swap",
             // 11-26 设置 / 结算
-            ["读不到天花板时用这个高度"] = "Used when the ceiling can't be scanned",
-            ["十二层都已登顶"] = "All twelve layers conquered",
             // 11-26 第 1 关边玩边学
             ["捏住石块"] = "Pinch a stone",
             ["伸手到云口，用拇指和食指\n捏住刚落下的石块"] = "Reach to the cloud mouth and\npinch the stone with thumb and index",

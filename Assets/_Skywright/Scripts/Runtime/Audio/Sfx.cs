@@ -65,7 +65,7 @@ namespace Skywright
         public static string HitFor(Mat m) => m switch
         {
             Mat.Jade => "hit_jade", Mat.Brass => "hit_brass", Mat.Terra => "hit_terra", Mat.Ice => "hit_ice", Mat.Iron => "hit_iron",
-            Mat.Gold => "hit_gold", Mat.Balloon => "balloon_soft", Mat.Spring => "hit_brass", Mat.Glue => "hit_terra",
+            Mat.Gold => "hit_gold", Mat.Balloon => "balloon_soft", Mat.Spring => "spring_boing", Mat.Glue => "hit_terra",
             _ => "hit_stone_" + Random.Range(1, 4),
         };
     }

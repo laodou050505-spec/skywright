@@ -62,7 +62,7 @@ namespace Skywright
                 streaks.transform.position = new Vector3(c.x, Mathf.Max(top - 0.15f, game.tableTop + 0.2f), c.z) - dir * 0.55f;
                 streaks.transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
             }
-            if (loop) loop.volume = Mathf.MoveTowards(loop.volume, ph == Phase.Blow ? 0.8f * Sfx.SfxVolume : 0f, dt * 0.8f);
+            if (loop) loop.volume = Mathf.MoveTowards(loop.volume, ph == Phase.Blow && !game.Paused ? 0.8f * Sfx.SfxVolume : 0f, Time.unscaledDeltaTime * 0.8f);   // 暂停时 deltaTime = 0，原来音量卡住、风声一直响
         }
 
         void Enter(Phase p)
