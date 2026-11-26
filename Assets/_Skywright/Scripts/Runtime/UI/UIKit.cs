@@ -153,6 +153,7 @@ namespace Skywright
         public static readonly List<Tablet> All = new();
         public System.Action onPress;
         public bool locked, directOnly;
+        public bool poke;                            // 可以用食指直接戳（指尖从正面穿过立面 = 按下）
         public Vector2 size;
         public LocText label;
         Transform face; Renderer frameR; Vector3 rest; float hover, press;
@@ -287,11 +288,41 @@ namespace Skywright
             return true;   // 编辑器手动模式：只用鼠标指点（不再用镜头正中当注视，否则屏幕中间的按钮会莫名其妙亮起来）
         }
 
+        // ── 食指戳（11-26 晚，用户：暂停可以直接点吗）：指尖先到过按钮正前方 6 mm 外（就绪）→ 再碰到立面 = 按下；
+        //    按完要先缩回 2 cm 才能再按；从侧面横扫进来（没在正前方就绪过）不算 ──
+        readonly Tablet[] pokeOn = new Tablet[2]; readonly bool[] pokeReady = new bool[2];
+        Tablet PokeUpdate()
+        {
+            Tablet near = null; float nearD = float.MaxValue;
+            for (int s = 0; s < 2; s++)
+            {
+                var h = input.hands[s];
+                if (!h.tracked || (grabber && grabber.Held(s))) { pokeOn[s] = null; continue; }   // 拿着碎块的手不算
+                Tablet hit = null; float hd = 0f;
+                foreach (var t in Tablet.All)
+                {
+                    if (!t || !t.poke || !t.isActiveAndEnabled) continue;
+                    var tr = t.transform; var v = h.indexTip - tr.position;
+                    float d = Vector3.Dot(v, tr.forward), x = Vector3.Dot(v, tr.right), y = Vector3.Dot(v, tr.up);   // forward = 立面朝外（朝玩家）
+                    if (Mathf.Abs(x) > t.size.x * 0.5f + 0.015f || Mathf.Abs(y) > t.size.y * 0.5f + 0.015f || d < -0.04f || d > 0.06f) continue;
+                    hit = t; hd = d; break;
+                }
+                if (hit && hd < nearD) { nearD = hd; near = hit; }
+                if (hit != pokeOn[s]) pokeReady[s] = false;                      // 换了按钮 / 离开：重新就绪
+                if (hit && hd > 0.006f && (hd > 0.02f || pokeReady[s] || pokeOn[s] != hit)) pokeReady[s] = true;
+                if (hit && pokeReady[s] && hd <= 0f) { hit.Press(); pokeReady[s] = false; }
+                pokeOn[s] = hit;
+            }
+            return near;
+        }
+
         void Update()
         {
             if (!input) return;
             if (MouseUpdate()) return;
+            var poked = PokeUpdate();
             Tablet best = null; float bestS = float.MaxValue; bool bestDirect = false;
+            if (poked) { best = poked; bestS = -1f; bestDirect = true; }   // 指尖在可戳按钮前面：它优先高亮
             foreach (var t in Tablet.All)
             {
                 if (!t || !t.isActiveAndEnabled) continue;

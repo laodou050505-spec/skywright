@@ -27,7 +27,7 @@ namespace Skywright
         public bool InEndless { get; private set; }
         public int endlessStage, endlessScore, endlessFallen;
         LocText scoreText, bestText;
-        CoverStone pauseStone; Tutorial tutorial;
+        CoverStone pauseStone; Tutorial tutorial; Vector3 pauseHome; float pauseShow;
 
         public void Build(SkyGame g, Quaternion facing)
         {
@@ -338,24 +338,40 @@ namespace Skywright
                 if (pageRoot) StartCoroutine(Sink(pageRoot));
                 page = Page.Pause; pageRoot = new GameObject("Page_Pause").transform; pageRoot.SetParent(root, false);
                 BuildPause(); StartCoroutine(Rise(pageRoot));
-                if (pauseStone) pauseStone.gameObject.SetActive(false);
                 if (HandInput.Sim) SimHands.Guide((P(0.18f, 0.36f, -0.22f) - game.head.transform.position).normalized, 1.6f);
             }
             else
             {
                 if (page == Page.Pause && pageRoot) { StartCoroutine(Sink(pageRoot)); pageRoot = null; page = Page.None; }
-                if (pauseStone) pauseStone.gameObject.SetActive(true);
             }
+        }
+
+        /// <summary>暂停石：能暂停（搬块中）时升起，破顶 / 结算 / 已暂停时沉下 8 cm 收起（0.6 秒，真实时间：暂停时也要能动）；没完全升好不接受按</summary>
+        void PauseStoneUpdate()
+        {
+            if (!pauseStone || !hud) return;
+            bool want = hud.gameObject.activeInHierarchy && game.CanPause && !game.Paused;
+            pauseShow = Mathf.MoveTowards(pauseShow, want ? 1f : 0f, Time.unscaledDeltaTime / 0.6f);
+            float e = pauseShow * pauseShow * (3 - 2 * pauseShow);
+            var t = pauseStone.transform;
+            t.localPosition = pauseHome + Vector3.down * 0.08f * (1 - e);
+            t.localScale = Vector3.one * 0.9f * Mathf.Max(0.001f, e);
+            bool vis = pauseShow > 0.001f;
+            if (pauseStone.gameObject.activeSelf != vis) pauseStone.gameObject.SetActive(vis);
+            if (pauseStone.tablet) pauseStone.tablet.enabled = pauseShow >= 1f;
         }
 
         // ───────── 局内 HUD：离开石板、无尽计分碑、手跟丢 / 坐着的提示 ─────────
         void BuildHud()
         {
             hud = new GameObject("HUD").transform; hud.SetParent(root, false);
-            // 暂停碎石：火盆旁桌面上斜靠着（伸手捏；局内只能直接按，免得看着它捏碎块时误触）
-            var pp = P(0.47f, 0.0f, -0.27f);
-            pauseStone = StoneUI.Button(hud, "PauseStone", "ui_pause", pp, FaceYaw(pp, -14f, -16f), () => game.SetPaused(true), 0.9f);
-            if (pauseStone) pauseStone.tablet.directOnly = true;
+            // 暂停碎石（11-26 晚，用户：暂停可以直接点吗、位置合适吗）：原来平放在右侧桌面（右偏 64°、俯视 59°、离肩 0.72 m，要弯腰够）→
+            //   挪到右前方腰胸之间的空中（眼睛右 0.34、前 0.30、下 0.45 m：方位约 48°、离眼 0.6 m，手一伸就到），后仰 25° 像讲台斜面；
+            //   左边是云口、中间是井口，右边这块空着，搬块的手不会经过。食指直接戳就按下（也可以伸手捏）；看着它捏不算（免得和捏碎块冲突）。
+            //   不能暂停的阶段（破顶、结算）缓缓沉下收起，回到搬块再升起（PauseStoneUpdate）。
+            var pp = P(0.34f, 0.42f, -0.20f);
+            pauseStone = StoneUI.Button(hud, "PauseStone", "ui_pause", pp, FaceYaw(pp, -6f, -25f), () => game.SetPaused(true), 0.9f);
+            if (pauseStone) { pauseStone.tablet.directOnly = true; pauseStone.tablet.poke = true; pauseHome = pauseStone.transform.localPosition; }
             // 无尽计分碑：桌面左侧一块小空白碑，分数刻在上面（会变 → 刻字材质）
             var scp = P(-0.36f, 0.0f, -0.1f);
             var sc = StoneUI.Stone(hud, "ScoreStele", "ui_tablet", scp, FaceYaw(scp, 10f, -10f), 0.6f);
@@ -434,6 +450,7 @@ namespace Skywright
         {
             if (!game) return;
             float dt = Time.deltaTime;
+            PauseStoneUpdate();
             if (resultTimer > 0 && (resultTimer -= dt) <= 0) ShowResult();
             if (InEndless && scoreText) { scoreText.Set("本局得分 {0}", endlessScore); bestText.Set("最高 {0}", Best()); }
             // 手跟丢超过 2.5 秒：在视野下方浮出提示（规范第 4 条）

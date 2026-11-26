@@ -28,7 +28,7 @@ namespace Skywright
         bool help = true;
 
         public static void Pose(int side, Vector3 pinchPoint, Quaternion r, bool pinch)
-            => HandInput.SimHand[side] = new Hand { tracked = true, pinch = pinch, pinchPoint = pinchPoint, rot = r, palm = pinchPoint - r * Vector3.forward * 0.05f, tipGap = pinch ? 0.01f : 0.08f };
+            => HandInput.SimHand[side] = new Hand { tracked = true, pinch = pinch, pinchPoint = pinchPoint, indexTip = pinchPoint, rot = r, palm = pinchPoint - r * Vector3.forward * 0.05f, tipGap = pinch ? 0.01f : 0.08f };
         public static void Hide(int side) => HandInput.SimHand[side] = default;
 
         /// <summary>引导镜头缓缓转向 dir（世界方向）。手动转头会立刻取消；测试脚本运行时不引导</summary>

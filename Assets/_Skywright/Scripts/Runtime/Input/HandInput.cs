@@ -15,6 +15,7 @@ namespace Skywright
         public bool tracked;
         public bool pinch;
         public Vector3 pinchPoint;     // 拇指尖和食指尖的中点（平滑后）
+        public Vector3 indexTip;       // 食指尖（平滑后）：戳按钮用（11-26 晚：暂停石要能直接点）
         public Quaternion rot;         // 手的朝向（掌心关节，平滑后）；直接抓取只用相对变化，轴向约定不重要
         public Vector3 palm;
         public float tipGap;           // 拇指尖到食指尖（米）
@@ -100,6 +101,7 @@ namespace Skywright
             if (!prev.tracked) return h;
             float k = 1f - Mathf.Exp(-Time.unscaledDeltaTime / Mathf.Max(0.001f, T.handSmoothing));
             h.pinchPoint = Vector3.Lerp(prev.pinchPoint, h.pinchPoint, k);
+            h.indexTip = Vector3.Lerp(prev.indexTip, h.indexTip, k);
             h.rot = Quaternion.Slerp(prev.rot, h.rot, k);
             return h;
         }
@@ -164,7 +166,7 @@ namespace Skywright
             bool pinchNow = rawPinch[side];
             h = new Hand
             {
-                tracked = true, pinch = pinchNow, pinchPoint = pp, rot = q,
+                tracked = true, pinch = pinchNow, pinchPoint = pp, indexTip = tips[0], rot = q,
                 palm = (wrist + prox[0] + prox[1] + prox[3]) * 0.25f, tipGap = d,
             };
             return true;
