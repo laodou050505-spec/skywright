@@ -9,11 +9,12 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: b9c11ff7601ab415ab8df0d9a62db425, type: 3}
   m_Name: AudioBank
   m_EditorClassIdentifier: Assembly-CSharp:Skywright:AudioBank
   clips:
   - {fileID: 8300000, guid: f2b821d3a4d844d58847406b3115ce99, type: 3}
+  - {fileID: 8300000, guid: 721696efefd304fff8fde5c054d1e989, type: 3}
   - {fileID: 8300000, guid: 1ed73f69ec53a4f3ba49287f2f23ff2b, type: 3}
   - {fileID: 8300000, guid: d1891e62963fa48ccbae9412694b8448, type: 3}
   - {fileID: 8300000, guid: c56e0608f2be74606a0adce2b81f3a12, type: 3}

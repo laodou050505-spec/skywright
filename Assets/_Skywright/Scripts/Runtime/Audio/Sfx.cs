@@ -8,10 +8,16 @@ namespace Skywright
     public static class Sfx
     {
         public static float SfxVolume { get => PlayerPrefs.GetFloat("sw_sfx", 1f); set => PlayerPrefs.SetFloat("sw_sfx", value); }
-        public static float MusicVolume { get => PlayerPrefs.GetFloat("sw_music", 0.7f); set { PlayerPrefs.SetFloat("sw_music", value); if (music) music.volume = value * musicGain; } }
-        static AudioSource music; static float musicGain = 0.8f;
+        public static float MusicVolume { get => PlayerPrefs.GetFloat("sw_music", 0.7f); set => PlayerPrefs.SetFloat("sw_music", value); }   // 音量由 MusicFader 每帧跟随
+        /// <summary>暂停时压低 BGM（1 = 正常）</summary>
+        public static float Duck { get; set; } = 1f;
+        static MusicFader fader;
         static readonly List<AudioSource> pool = new();
         static readonly Dictionary<string, float> lastPlay = new();
+#if UNITY_EDITOR
+        /// <summary>编辑器自检用：每个音效实际播放了几次</summary>
+        public static readonly Dictionary<string, int> Played = new();
+#endif
 
         /// <summary>在某处播放一次（3D，近处更响）；同名音效 50 ms 内不重复触发（一堆块同时落地时不炸耳）</summary>
         public static AudioSource Play(string name, Vector3 pos, float vol = 1f, float pitch = 1f)
@@ -20,6 +26,9 @@ namespace Skywright
             var c = bank.Get(name); if (!c) return null;
             if (lastPlay.TryGetValue(name, out var t) && Time.unscaledTime - t < 0.05f) return null;
             lastPlay[name] = Time.unscaledTime;
+#if UNITY_EDITOR
+            Played[name] = Played.TryGetValue(name, out var pc) ? pc + 1 : 1;
+#endif
             var s = Source(); s.transform.position = pos; s.clip = c; s.volume = vol * SfxVolume; s.pitch = pitch; s.loop = false;
             s.spatialBlend = 0.75f; s.Play();
             return s;
@@ -37,14 +46,13 @@ namespace Skywright
             var s = g.AddComponent<AudioSource>(); s.clip = c; s.loop = true; s.volume = vol * SfxVolume; s.spatialBlend = 0.5f; s.transform.position = pos; s.Play();
             return s;
         }
+        /// <summary>切 BGM：新曲从头淡入、旧曲淡出（1.5 秒交叉淡化，不硬切）；同一首正在放就只改增益</summary>
         public static void Music(string name, float gain = 0.8f)
         {
             var bank = AudioBank.I; if (!bank) return;
             var c = bank.Get(name); if (!c) return;
-            if (!music) { var g = new GameObject("SW_Music"); Object.DontDestroyOnLoad(g); music = g.AddComponent<AudioSource>(); music.loop = true; music.spatialBlend = 0; }
-            musicGain = gain;
-            if (music.clip == c && music.isPlaying) { music.volume = MusicVolume * gain; return; }
-            music.clip = c; music.volume = MusicVolume * gain; music.Play();
+            if (!fader) { var g = new GameObject("SW_Music"); Object.DontDestroyOnLoad(g); fader = g.AddComponent<MusicFader>(); }
+            fader.Switch(c, gain);
         }
         static AudioSource Source()
         {

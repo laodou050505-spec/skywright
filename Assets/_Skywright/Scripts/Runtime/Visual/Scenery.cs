@@ -24,6 +24,7 @@ namespace Skywright
         readonly ParticleSystem[] flames = new ParticleSystem[3], smokes = new ParticleSystem[3];
         readonly float[] flameK = { 1, 1, 1 };
         readonly Transform[] glows = new Transform[3];
+        readonly AudioSource[] fireSnd = new AudioSource[3]; float fireScale0 = 1f;   // 火盆燃烧声（CC0 壁炉录音循环，3D）
         int lives = 3;
         float runeGlow = 0.5f, hideTimer;
         public Transform slider, targetMark;
@@ -321,7 +322,16 @@ namespace Skywright
                 ecl.color = eg;
                 em.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard;
                 smokes[i] = sk;
+                // 燃烧声：每座火盆一个 3D 声源，三座错开起点（不会三个一模一样同步）
+                var clip = AudioBank.I ? AudioBank.I.Get("brazier_loop") : null;
+                if (clip)
+                {
+                    var a = b.gameObject.AddComponent<AudioSource>(); a.clip = clip; a.loop = true; a.playOnAwake = false;
+                    a.spatialBlend = 1f; a.rolloffMode = AudioRolloffMode.Linear; a.minDistance = 0.25f; a.maxDistance = 3.5f; a.dopplerLevel = 0;
+                    a.volume = 0; a.time = clip.length * i / 3f; a.pitch = 0.97f + 0.03f * i; a.Play(); fireSnd[i] = a;
+                }
             }
+            fireScale0 = Mathf.Max(1e-4f, r.lossyScale.y);
         }
 
         /// <summary>命数变化：多出来的火盆熄灭（火苗缩小 → 冒一股烟）；重开时重新点燃</summary>
@@ -341,6 +351,14 @@ namespace Skywright
         {
             if (!root || !game) return;
             float dt = Time.deltaTime;
+            // 火盆燃烧声：亮着的火盆 0.22（很轻的环境声），熄灭时 1.5 秒淡出，重燃时淡入；跟着场景进出的缩放一起出现 / 消失
+            for (int i = 0; i < 3; i++)
+            {
+                var a = fireSnd[i]; if (!a) continue;
+                float sc = Mathf.Clamp01(a.transform.lossyScale.y / fireScale0);
+                float want = (i < lives ? 0.22f : 0f) * Sfx.SfxVolume * sc;
+                a.volume = Mathf.MoveTowards(a.volume, want, Time.unscaledDeltaTime / 1.5f * 0.22f);
+            }
             // 刻铭：平时微光；接近目标渐亮；稳住时越来越亮；爆发时全亮；失败时暗下去
             float target = game.state switch
             {

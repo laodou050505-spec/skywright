@@ -1,6 +1,34 @@
 # 《筑天》SKYWRIGHT 音频版权说明
 
-**所有音频文件均由本项目程序自动合成，无任何第三方采样素材。**
+**音乐与部分音效是 CC0 1.0（公有领域）真实录音，其余由本项目程序合成。** CC0 不要求署名，这里仍列出作者以示感谢。
+
+## CC0 真实录音（来源与核实记录见 ArtSource/Audio/CC0/SOURCES.md）
+- 标题 BGM《Relics of Past》— Centurion_of_war（OpenGameArt，CC0）
+- 局内 / 无尽 BGM《Experimenting with Greek instrument samples》— Spring Spring（OpenGameArt，CC0）
+- 石块碰撞 / 碎裂 — rubberduck《75 CC0 breaking / falling / hit sfx》（CC0）
+- 天花板碎裂（叠层）— Independent.nu《5 break, crunch impacts》（CC0）
+- 巨柱顶出（叠层）— AntumDeluge《Scrapes》（CC0）
+- 施法 — JaggedStone《Magic Spell SFX》（CC0）
+- 火盆燃烧 — PagDev《Fireplace Sound loop》（CC0）
+
+### 来源明细（2026-11-26 逐页核实授权字段均为 CC0）
+| 原件 | 用在 | 来源页 | 作者 |
+|---|---|---|---|
+| relic_of_past.v2ogg_0.ogg | music_title（标题 / 菜单 BGM） | https://opengameart.org/node/158434 | Centurion_of_war |
+| greek instruments_0.ogg | music_play（局内 BGM） | https://opengameart.org/node/92572 | Spring Spring |
+| greek boss battle_0.ogg | music_endless（无尽 BGM） | https://opengameart.org/node/92572 | Spring Spring |
+| bfh1_rock_falling_02 / bfh1_hit_07 / bfh1_hit_06 / bfh1_rock_breaking_02 | hit_stone_1～3、shatter | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | rubberduck |
+| impactcrunch05 | ceiling_crack（结尾碎裂，叠在合成裂纹上） | https://opengameart.org/content/5-break-crunch-impacts | Independent.nu |
+| scrape-1 / scrape-2（含 scrapes_LICENSE.txt） | burst_rise（降调石头摩擦，叠在合成隆隆上） | https://opengameart.org/content/scrapes | AntumDeluge |
+| magical_1_0.ogg | spell_cast | https://opengameart.org/content/magic-spell-sfx | JaggedStone |
+| fire.wav | brazier_loop（火盆燃烧循环） | https://opengameart.org/content/fireplace-sound-loop | PagDev |
+| boulder_drop_0.ogg | 备用（未接入） | https://opengameart.org/node/115137 | themightyglider |
+
+作者说明里都写明是自己创作，没有翻唱 / 改编。不用的：rock_breaking（Blender Foundation）是 CC-BY 3.0，不是 CC0。
+处理脚本：`Tools/audio/cc0_mix.py`（合成原件备份在 `ArtSource/Audio/Synth/`）。
+（原件保存在本机 ArtSource/Audio/CC0，不入库。）
+
+以下表格是程序合成音（被真实录音替换或叠层的条目以上面为准）。
 
 - 作者：本项目（Skywright / 筑天 开发团队）
 - 授权：随项目授权协议，无第三方资产

@@ -82,8 +82,7 @@ namespace Skywright
             grabber.onDropped += p => Sfx.Play("release", p.Center, 0.5f);
             spawner.onSpawn += p => Sfx.Play("spawn", p.Center, 0.6f);
             tower.onBurstRise += () => Sfx.Play("burst_rise", tower.Center, 1f);
-            Sfx.Music("music_play", 0.7f);
-            EnterMenu();
+            EnterMenu();   // BGM 由 GameFlow 按页面切（以前这里无条件放局内曲，把标题曲盖掉了）
             Ready = true;
         }
 
@@ -113,10 +112,11 @@ namespace Skywright
         {
             if (on == Paused || (on && !CanPause)) return;
             Paused = on; Time.timeScale = on ? 0f : 1f;
+            Sfx.Duck = on ? 0.45f : 1f;   // 暂停时 BGM 压低（听得出时间停了）
             if (on && grabber) grabber.ReleaseAll();
             onPause?.Invoke(on);
         }
-        void ClearPause() { if (Paused) { Paused = false; Time.timeScale = 1f; onPause?.Invoke(false); } }
+        void ClearPause() { if (Paused) { Paused = false; Time.timeScale = 1f; Sfx.Duck = 1f; onPause?.Invoke(false); } }
         // 摘下头显 / 切到系统菜单：自动暂停（回来时停在暂停页，不会一回来塔已经倒了）
         void OnApplicationPause(bool p) { if (p && !Application.isEditor) SetPaused(true); }
         void OnApplicationFocus(bool f) { if (!f && !Application.isEditor) SetPaused(true); }
