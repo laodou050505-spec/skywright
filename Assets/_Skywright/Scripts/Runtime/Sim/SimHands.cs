@@ -4,7 +4,7 @@
 //         进菜单 / 开局 / 破顶时镜头会自动缓缓转过去（引导），一动鼠标转头就取消，之后完全由你控制。
 //   界面：鼠标指着按钮 = 高亮，左键单击 = 按下；“按住”类按钮（退出）按住左键（由 UIPointer 处理，点按钮时手不会捏）。
 //   玩法：鼠标 = 当前手的位置（沿鼠标方向、离眼睛 handDist 米；滚轮调远近）；左键按住 = 捏；
-//         Q/E 绕竖直轴转手、R/F 俯仰、Z/C 横滚（每秒 90°）；Tab 换左右手。
+//         Q/E 绕竖直轴转手（碎块绕竖轴转）、Z/C 横滚（碎块绕横轴侧翻）、R/F 俯仰（碎块不响应）；每秒 90°；Tab 换左右手。
 //   H：显示 / 隐藏左下角的操作说明。
 // 自动测试：scripted = true 后由测试脚本直接写 HandInput.SimHand（Pose / Hide），不读键鼠、不引导镜头。
 using UnityEngine;
@@ -133,7 +133,7 @@ namespace Skywright
             GUI.color = new Color(0, 0, 0, 0.45f); GUI.DrawTexture(bg, Texture2D.whiteTexture); GUI.color = Color.white;
             GUI.Label(new Rect(16, Screen.height - 70, 750, 20), "镜头：右键拖动 = 转头　W/A/S/D 走动（Shift 加速）　Space / Ctrl 升降　Backspace 回起点　H 隐藏说明", st);
             GUI.Label(new Rect(16, Screen.height - 50, 750, 20), "界面：鼠标指着按钮 = 高亮，左键单击 = 按下；退出要按住左键 1 秒", st);
-            GUI.Label(new Rect(16, Screen.height - 30, 750, 20), "玩法：鼠标 = 手，左键按住 = 捏；滚轮调手的远近；Q/E R/F Z/C 转手；Tab 换手", st);
+            GUI.Label(new Rect(16, Screen.height - 30, 750, 20), "玩法：鼠标 = 手，左键按住 = 捏；滚轮调手的远近；Q/E 竖轴转、Z/C 横轴转（90° 一档）；Tab 换手", st);
         }
     }
 }

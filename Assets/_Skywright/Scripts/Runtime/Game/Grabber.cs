@@ -1,6 +1,7 @@
-// 直接抓取（方案第 4 节）：
-//   · 捏住碎块 → 位置和角度都 1:1 跟手（以捏合点为支点）；
-//   · 接近 90° 整数倍时吸过去（塔的格子朝向为准），轻“咔”一声；
+// 直接抓取（方案第 4 节；11-26 用户改为两轴旋转）：
+//   · 捏住碎块 → 位置 1:1 跟手；角度只认两根轴：竖轴（像拧桌上的旋钮）、横轴（玩家→井口方向，像拧门把手），
+//     每次抓起时先转过 axisLock 的那根轴生效，另一根不理；
+//   · 角度 90° 一档：档位附近只微微跟手，过了一半吸到下一档，换档“咔”一声；松手一定落在整档上；
 //   · 在井口正上方张开手指 → 对缝吸附后物理落下；别处松手 / 防粘连松手 / 手跟丢 → 悬停原地（棘轮式转大角度）；
 //   · 拿在井口上方时：井口铜环亮 + 塔顶显示落点投影。
 using UnityEngine;
@@ -15,7 +16,16 @@ namespace Skywright
         public System.Action<Piece> onDropped, onGrabbed, onSnapClick;
         public Material ghostMat;
 
-        class Grip { public Piece piece; public Vector3 offPos; public Quaternion offRot; public bool snapped; }
+        class Grip
+        {
+            public Piece piece; public Vector3 offPos; public Quaternion offRot; public bool snapped;
+            // 两轴旋转
+            public Quaternion baseRot, from, hand0, handPrev; public Vector3 off0, axisH;
+            public float yaw, roll, blend; public int axis = -1, step;   // axis：-1 未定 / 0 竖轴 / 1 横轴
+        }
+        /// <summary>机器人打关用：角度完全跟手（它测的是关卡本身能不能过）</summary>
+        public static bool freeRotate;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void ResetStatics() => freeRotate = false;
         readonly Grip[] grips = { new(), new() };
         GameObject ghost; MeshFilter ghostMf; MeshRenderer ghostMr;
         Transform dropLine, landRing; Material lineMat, ringMat;   // 落点指示：块底 → 落点的竖直金线 + 落点光环
@@ -93,13 +103,47 @@ namespace Skywright
             g.offPos = inv * (best.transform.position - h.pinchPoint);
             g.offRot = inv * best.transform.rotation;
             g.snapped = false;
+            g.baseRot = SnapRot(best.transform.rotation, tower.Frame, out _);
+            g.from = best.transform.rotation; g.blend = 0;
+            g.hand0 = g.handPrev = h.rot; g.off0 = best.transform.position - h.pinchPoint;
+            g.yaw = g.roll = 0; g.axis = -1; g.step = 0;
+            // 横轴 = 塔格子的水平轴里最接近玩家视线水平朝向的那根（碎块常在头正前下方，“头 → 碎块”的水平分量太小不可靠）
+            var fwd = Camera.main ? Camera.main.transform.forward : Vector3.forward; fwd.y = 0;
+            if (fwd.sqrMagnitude < 1e-4f) fwd = Camera.main ? Camera.main.transform.up : Vector3.forward; fwd.y = 0;   // 正低头看时用头顶方向
+            var fx = tower.Frame * Vector3.right; var fz = tower.Frame * Vector3.forward;
+            g.axisH = Mathf.Abs(Vector3.Dot(fwd, fx)) > Mathf.Abs(Vector3.Dot(fwd, fz)) ? fx * Mathf.Sign(Vector3.Dot(fwd, fx)) : fz * Mathf.Sign(Vector3.Dot(fwd, fz));
             best.SetFree(PieceState.Held);
             onGrabbed?.Invoke(best);
         }
 
+        /// <summary>四元数 q 绕单位轴 a 的扭转角（度，-180～180）</summary>
+        static float Twist(Quaternion q, Vector3 a)
+        {
+            float d = q.x * a.x + q.y * a.y + q.z * a.z;
+            float ang = 2f * Mathf.Atan2(d, q.w) * Mathf.Rad2Deg;
+            return Mathf.DeltaAngle(0, ang);
+        }
+
+        /// <summary>手转的连续角度 → 显示角度：90° 一档，档位附近粘住，过半吸到下一档（连续、无跳变）</summary>
+        float Detent(float a, out int step)
+        {
+            step = Mathf.RoundToInt(a / 90f);
+            float r = a - step * 90f;                        // -45～45
+            float k = Mathf.Pow(Mathf.Clamp01(Mathf.Abs(r) / 45f), Mathf.Max(1f, T.detentPower));
+            return step * 90f + Mathf.Sign(r) * 45f * k;
+        }
+
+        Quaternion AxisRot(Grip g, float ang) => g.axis switch
+        {
+            0 => Quaternion.AngleAxis(ang, Vector3.up),
+            1 => Quaternion.AngleAxis(ang, g.axisH),
+            _ => Quaternion.identity,
+        };
+
         void Follow(int side, Hand h)
         {
             var g = grips[side]; var p = g.piece;
+            if (!freeRotate) { FollowTwoAxis(g, h, p); return; }
             var rot = h.rot * g.offRot;
             // 90° 吸附（塔的格子朝向为准）
             var snapped = SnapRot(rot, tower.Frame, out float ang);
@@ -113,10 +157,44 @@ namespace Skywright
             p.transform.SetPositionAndRotation(pos, rot);
         }
 
+        void FollowTwoAxis(Grip g, Hand h, Piece p)
+        {
+            // 手这一帧相对上一帧转了多少（分解到竖轴 / 横轴，累加成连续角度，可超过 180°）
+            var dq = h.rot * Quaternion.Inverse(g.handPrev); g.handPrev = h.rot;
+            g.yaw += Twist(dq, Vector3.up);
+            g.roll += Twist(dq, g.axisH);
+            if (g.axis < 0)
+            {
+                if (Mathf.Max(Mathf.Abs(g.yaw), Mathf.Abs(g.roll)) > T.axisLock) g.axis = Mathf.Abs(g.yaw) >= Mathf.Abs(g.roll) ? 0 : 1;
+            }
+            else if (g.step == 0 && Mathf.Abs(g.axis == 0 ? g.yaw : g.roll) < T.axisLock * 0.4f)
+            {
+                // 转回原位附近：允许换另一根轴
+                if (Mathf.Abs(g.axis == 0 ? g.roll : g.yaw) > T.axisLock) { g.axis = 1 - g.axis; }
+            }
+            float raw = g.axis == 0 ? g.yaw : g.axis == 1 ? g.roll : 0;
+            float shown = Detent(raw, out int step);
+            if (g.axis >= 0 && step != g.step) onSnapClick?.Invoke(p);
+            g.step = step;
+            var R = AxisRot(g, shown);
+            var rot = R * g.baseRot;
+            if (g.blend < 1) { g.blend = Mathf.Min(1, g.blend + Time.deltaTime / 0.12f); rot = Quaternion.Slerp(g.from, rot, g.blend * g.blend * (3 - 2 * g.blend)); }
+            // 以捏合点为支点
+            var pos = h.pinchPoint + R * g.off0;
+            p.transform.SetPositionAndRotation(pos, rot);
+        }
+
         void Release(int side, ReleaseKind kind)
         {
             var g = grips[side]; var p = g.piece; g.piece = null;
             if (!p) return;
+            if (!freeRotate)
+            {
+                // 两轴模式：松手一定落在整档上（以捏合点为支点转到整档）
+                var R = AxisRot(g, g.step * 90f);
+                var pinch = p.transform.position - AxisRot(g, Detent(g.axis == 0 ? g.yaw : g.axis == 1 ? g.roll : 0, out _)) * g.off0;
+                p.transform.SetPositionAndRotation(pinch + R * g.off0, R * g.baseRot);
+            }
             bool canLand = Landing(p, out var landPos, out _, out bool overlapped);
             bool drop = kind == ReleaseKind.Open && canLand;
             if (!drop) { p.SetFree(PieceState.Hover); return; }   // 别处松手 / 防粘连 / 跟丢：悬停原地

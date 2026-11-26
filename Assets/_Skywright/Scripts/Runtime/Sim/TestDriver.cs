@@ -67,6 +67,7 @@ namespace Skywright
 
         IEnumerator Run()
         {
+            Grabber.freeRotate = true;   // 机器人 = 理想玩家，角度完全跟手
             SimHands.scripted = true;
             var tower = game.tower; var sp = game.spawner; var cam = game.head.transform;
             var rest = cam.position + cam.forward * 0.3f + Vector3.down * 0.25f + cam.right * 0.12f;

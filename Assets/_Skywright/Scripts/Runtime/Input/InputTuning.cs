@@ -30,6 +30,10 @@ namespace Skywright
         public float snapAngle = 12f;
         [Tooltip("完全吸住的角度（小于它直接对正）")]
         public float snapFull = 4f;
+        [Tooltip("两轴旋转：手转过这个角度才认定绕哪根轴转（竖轴 / 横轴二选一）")]
+        public float axisLock = 15f;
+        [Tooltip("两轴旋转：90° 档位的吸附强度（1 = 完全跟手，越大越“粘”在档位上）")]
+        public float detentPower = 3f;
 
         [Header("对缝吸附（松手落下时）")]
         [Tooltip("水平偏差在这个距离以内就推正到格子上（米）")]
