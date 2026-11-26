@@ -50,12 +50,24 @@ namespace Skywright
                 holeRoot.position = new Vector3(at.x, game.ceiling - 0.002f, at.z);
                 skyMat = new Material(A.skyHole); skyMat.SetFloat("_Radius", R); skyMat.SetFloat("_Open", 0f);
                 skyMat.SetTexture("_Sky", A.skyDawn); skyMat.SetFloat("_Exposure", 1.05f);
-                skyMat.SetFloat("_Flatten", 0.25f);   // 从下往上看：把视线压向地平线，看到云层而不是天顶一片光晕
+                skyMat.SetFloat("_Flatten", 0.25f);   // 没有穹顶油画时的退路：全景天空把视线压向地平线
+                // 11-26 用户（图 8）：洞里糊成一片橙色 → 穹顶油画：视线穿过洞口打到 1.4 m 的虚拟半球上取圆形油画，左右眼透视不同，有真纵深
+                if (CoverArt.I && CoverArt.I.domePainting)
+                {
+                    skyMat.SetTexture("_Dome", CoverArt.I.domePainting); skyMat.SetFloat("_UseDome", 1f); skyMat.SetFloat("_DomeR", 1.4f);
+                    skyMat.SetFloat("_Exposure", 1.12f); skyMat.SetColor("_EdgeColor", new Color(0.9f, 0.62f, 0.3f, 1f));
+                }
                 Plane(holeRoot, "Sky", skyMat, R * 1.5f, 0f);
+                // 天花板遮挡圈（只写深度，和游戏破顶同一个）：洞外画什么都被挡住，头显里看到的是真实天花板。
+                // 11-26 以前封面漏了它 → 洞口那圈灰泥墙从天花板后面透出来，像贴纸
+                occMat = new Material(A.ceilingOccluder); occMat.SetFloat("_Radius", R); occMat.SetFloat("_Open", 1f);
+                Plane(holeRoot, "CeilingOccluder", occMat, 3f, 0.0005f);
+                // 洞口断面：严格沿洞口轮廓笔直往上 7 cm（天花板厚度），下沿 1.2 cm 白灰泥层参差断开，上面是暗一些的楼板断面
                 var rim = new GameObject("PlasterRim"); rim.transform.SetParent(holeRoot, false);
-                rim.AddComponent<MeshFilter>().sharedMesh = SkyBreak.RimMesh(R, 0.12f, 160);
-                var pm = new Material(Shader.Find("Universal Render Pipeline/Lit")); pm.SetColor("_BaseColor", new Color(0.86f, 0.83f, 0.78f)); pm.SetFloat("_Smoothness", 0.1f);
-                var rr = rim.AddComponent<MeshRenderer>(); rr.sharedMaterial = pm; rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                rim.AddComponent<MeshFilter>().sharedMesh = BreakWall(R, 0.07f, 0.012f, 220);
+                var plaster = new Material(Shader.Find("Universal Render Pipeline/Lit")); plaster.SetColor("_BaseColor", new Color(0.88f, 0.85f, 0.80f)); plaster.SetFloat("_Smoothness", 0.08f);
+                var slab = new Material(Shader.Find("Universal Render Pipeline/Lit")); slab.SetColor("_BaseColor", new Color(0.46f, 0.42f, 0.38f)); slab.SetFloat("_Smoothness", 0.05f);
+                var rr = rim.AddComponent<MeshRenderer>(); rr.sharedMaterials = new[] { plaster, slab }; rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 // 云座周围几缕写实暖色烟气（照片质感烟团，画出来的云在房间里像剪纸）
                 smoke = Scenery.MakeParticles("CoverSmoke", transform, A.Cloud(A.dustAtlas ? A.dustAtlas : A.clouds[0], new Color(1.05f, 1.0f, 0.94f, 0.22f), 0.1f), 40);
                 if (A.dustAtlas) Scenery.CloudSheet(smoke, 2, 2, 3);
@@ -70,6 +82,33 @@ namespace Skywright
                 smoke.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard;
             }
             Apply(0f);
+        }
+
+        /// <summary>洞口断面：内壁顶点严格落在洞口轮廓（SkyBreak.Edge，和着色器同一条函数）上，只往上长，不外翻。
+        /// 子网格 0 = 下沿白灰泥层（下沿参差），1 = 上面的楼板断面。法线朝洞心。</summary>
+        static Mesh BreakWall(float R, float h, float plasterH, int seg)
+        {
+            var v = new System.Collections.Generic.List<Vector3>(); var n = new System.Collections.Generic.List<Vector3>();
+            var t0 = new System.Collections.Generic.List<int>(); var t1 = new System.Collections.Generic.List<int>();
+            for (int i = 0; i <= seg; i++)
+            {
+                float a = Mathf.PI * 2 * i / seg; var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); var p = d * R * SkyBreak.Edge(a);
+                float jag = 0.004f * Mathf.Sin(a * 37f) + 0.003f * Mathf.Sin(a * 91f + 1f) + 0.002f * Mathf.Sin(a * 173f + 2f);   // 灰泥层断口参差（只往上缺，不往下垂）
+                float y0 = Mathf.Max(0f, jag) + 0.0006f, y1 = plasterH + 0.5f * jag, y2 = h + 0.006f * Mathf.Sin(a * 23f + 0.7f);
+                foreach (var y in new[] { y0, y1, y1, y2 }) { v.Add(p + Vector3.up * y); n.Add(-d); }
+            }
+            for (int i = 0; i < seg; i++)
+            {
+                int a = i * 4, b = a + 4;
+                void Quad(System.Collections.Generic.List<int> T, int lo, int hi)
+                {
+                    int p0 = a + lo, p1 = b + lo, p2 = b + hi, p3 = a + hi;
+                    if (Vector3.Dot(Vector3.Cross(v[p1] - v[p0], v[p2] - v[p0]), n[p0]) < 0) T.AddRange(new[] { p0, p2, p1, p0, p3, p2 }); else T.AddRange(new[] { p0, p1, p2, p0, p2, p3 });
+                }
+                Quad(t0, 0, 1); Quad(t1, 2, 3);
+            }
+            var m = new Mesh { name = "SW_CoverBreakWall", subMeshCount = 2 }; m.SetVertices(v); m.SetNormals(n);
+            m.SetTriangles(t0, 0); m.SetTriangles(t1, 1); m.RecalculateBounds(); return m;
         }
 
         static void Plane(Transform parent, string n, Material m, float half, float dy)
@@ -163,6 +202,23 @@ namespace Skywright
             var q = Stone("Quit", art.quitZh, art.quitEn, P(0.40f, 0.26f, 0.02f), -10f, 6f);
             var qb = q.mesh.bounds;
             q.tablet = Tablet.Custom(HitPoint(q), new Vector2(qb.size.x, qb.size.y), onQuit); q.tablet.holdSeconds = 1.0f;
+            // 11-26 用户：“开始游戏的封面之前不是还有什么模型云吗，咋看不见了” → 概念图 A4 里托着台阶 / 退出碎石的大理石卷云。
+            // 一个模型（0.50 × 0.27 × 0.25 m，原点在底面中心、正面朝 +z）三种缩放 / 朝向；转 180° 看到的是背面（卷涡上下左右换位），像另一朵。
+            // 不许穿模：云顶和上面石件底面留 4 mm；左云让开台阶的横向范围（台阶最左 −0.097 m）。
+            if (art.clouds != null && art.clouds.Length > 0 && art.clouds[0].mesh)
+            {
+                const float CH = 0.252f;   // 卷云模型高（米）
+                void Cloud(string n, float scale, float r, float topUp, float f, float yaw)
+                {
+                    var pos = P(r, topUp - CH * scale - 0.004f, f);
+                    var t = new GameObject(n).transform; t.SetParent(page, false); t.position = pos; t.rotation = Face(pos, yaw, 0f); t.localScale = Vector3.one * scale;
+                    t.gameObject.AddComponent<MeshFilter>().sharedMesh = art.clouds[0].mesh;
+                    t.gameObject.AddComponent<MeshRenderer>().sharedMaterials = art.clouds[0].mats;
+                }
+                Cloud("CloudUnderSteps", 0.85f, 0.07f, 0.34f, 0.07f, -6f);          // 托着最下一级台阶
+                Cloud("CloudLeft", 0.55f, -0.33f, 0.30f, -0.02f, 180f + 14f);      // 台阶左前方、比最下一级低：离开巨神云座，像台阶脚下漫开的云
+                Cloud("CloudUnderQuit", 0.50f, 0.42f, 0.26f, 0.00f, -12f);           // 垫着退出碎石（整朵露在碎石下面）
+            }
         }
 
         public static Transform Hit(CoverStone st) => HitPoint(st);

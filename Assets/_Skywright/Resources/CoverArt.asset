@@ -91,6 +91,13 @@ MonoBehaviour:
     - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
     sealX: -999
   gold: {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+  domePainting: {fileID: 2800000, guid: ce56e0764229f4bba9db0fbeb2472b96, type: 3}
+  clouds:
+  - name: cover_cloud
+    mesh: {fileID: 4300000, guid: 7b7a0c592554c4b0ab566eb882c9d960, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 7cee129d7c27248a1aa0f2857e3149b2, type: 2}
+    sealX: -999
   ui:
   - name: cover_ui_back_en
     mesh: {fileID: 4300000, guid: 5e5b847495a0a40c2a3bda4ab7f8eda3, type: 2}

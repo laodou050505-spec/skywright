@@ -19,6 +19,8 @@ namespace Skywright
         public Piece steleZh, steleEn;   // 标题残碑：署名文字分中英（标志 + Tripo XR 出品 / Tripo XR Developers 刻在标题旁）
         public Piece[] stepsZh = new Piece[3], stepsEn = new Piece[3];   // 0 启程 / 1 无尽 / 2 设置
         public Material gold;
+        public Texture2D domePainting;      // 11-26 封面破洞里的穹顶油画（圆形构图，中心 = 天顶；Art/Cover/cover_dome.png）
+        public Piece[] clouds = new Piece[0]; // 11-26 台阶两侧 / 退出碎石下的大理石卷云（P2 白模 + 卡拉拉大理石烘焙）
         public Piece[] ui = new Piece[0];   // 11-26 界面石件（cover_ui_*：设置 / 暂停 / 结算的台阶、残碑、碎石、小石子）
 
         /// <summary>界面石件：按键名取中英两版（单语小石子只有 _zh，英文也用它）</summary>

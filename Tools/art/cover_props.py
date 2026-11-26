@@ -18,7 +18,8 @@ argv = sys.argv[sys.argv.index('--') + 1:]
 OUT = argv[0]
 ONLY = set(argv[1].split(',')) if len(argv) > 1 and argv[1] else None
 PREVIEW = 'preview' in argv[2:]
-GEOM_ONLY = 'geom' in argv[2:]   # 只建模 + 查破面（不展 UV、不烘焙），调形体时用
+GEOM_ONLY = 'geom' in argv[2:]
+SHAPE = 'shape' in argv[2:]    # 只建模 + 查破面 + 素白材质快速预览（调形体用，不烘焙）   # 只建模 + 查破面（不展 UV、不烘焙），调形体时用
 TEX = os.path.join(OUT, 'tex'); os.makedirs(TEX, exist_ok=True)
 PRE = os.path.join(OUT, 'preview'); os.makedirs(PRE, exist_ok=True)
 RES = 2048
@@ -462,16 +463,116 @@ def seal():
     return ob
 
 
+# 11-26 卷云 v1～v3.1 用元球 / 椭球拼 + 扫掠卷带程序建模，像奶油、蜗牛壳、面团，还会打穿小孔 → 全部放弃（见进度文档）。
+# 11-26 卷云 v4（现行）：程序建模四版都不像概念图 → P2（参考图 ArtSource/Refs/sw_cloud，banana_pro 照 A4 概念图出的单独雕塑）
+#   只用 P2 白模的几何，贴图用这里的卡拉拉大理石烘焙（和台阶 / 残碑同一套质感）。
+#   摆正：长轴转到 x；正面视图里下层云带偏左、上层偏右 → 转完后下半部分顶点平均 x < 上半部分（转向和正反面就唯一确定，不会镜像）。
+P2_CLOUD = os.path.join(PROJ, 'ArtSource', 'ModelsP2', 'sw_cloud', 'white.glb')
+CLOUD_W = 0.50     # 导出宽 0.5 m，Unity 里按摆放位置再缩放
+
+
+def _sphere(name, c, r, seg=24):
+    bm_ = bmesh.new(); bmesh.ops.create_uvsphere(bm_, u_segments=seg, v_segments=seg // 2, radius=r)
+    for v in bm_.verts: v.co += c
+    me = bpy.data.meshes.new(name); bm_.to_mesh(me); bm_.free()
+    return link(me, name)
+
+
+def keep_largest_shell(ob):
+    bm = bmesh.new(); bm.from_mesh(ob.data); bm.verts.ensure_lookup_table()
+    par = list(range(len(bm.verts)))
+    def fd(i):
+        while par[i] != i: par[i] = par[par[i]]; i = par[i]
+        return i
+    for e in bm.edges: par[fd(e.verts[0].index)] = fd(e.verts[1].index)
+    cnt = {}
+    for i in range(len(bm.verts)): r = fd(i); cnt[r] = cnt.get(r, 0) + 1
+    big = max(cnt, key=cnt.get)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if fd(v.index) != big], context='VERTS')
+    print('  只留最大壳：去掉 %d 个壳，留 %d 顶点' % (len(cnt) - 1, cnt[big]), flush=True)
+    bm.to_mesh(ob.data); bm.free(); ob.data.update()
+
+
+def p2_cloud():
+    bpy.ops.import_scene.gltf(filepath=P2_CLOUD)
+    ms = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+    for o in bpy.context.scene.objects: o.select_set(o in ms)
+    bpy.context.view_layer.objects.active = ms[0]
+    if len(ms) > 1: bpy.ops.object.join()
+    ob = bpy.context.active_object; ob.name = 'cover_cloud'
+    select_only(ob); bpy.ops.object.parent_clear(type='CLEAR_KEEP_TRANSFORM')
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    for o in list(bpy.context.scene.objects):
+        if o != ob: bpy.data.objects.remove(o, do_unlink=True)
+    V = [v.co.copy() for v in ob.data.vertices]
+    ext = [max(v[i] for v in V) - min(v[i] for v in V) for i in range(3)]
+    zmed = sorted(v.z for v in V)[len(V) // 2]
+    best = None
+    for ang in ((0, 90, 180, 270) if ext[0] >= ext[1] else (90, 270)):
+        c, s_ = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+        lo = [v.x * c - v.y * s_ for v in V if v.z < zmed]; hi = [v.x * c - v.y * s_ for v in V if v.z >= zmed]
+        score = sum(hi) / len(hi) - sum(lo) / len(lo)       # 上层偏右 − 下层偏左，越大越对
+        if ext[0] >= ext[1] and ang in (90, 270): continue
+        if best is None or score > best[0]: best = (score, ang)
+    print('CLOUD 摆正：绕 z 转', best[1], '°  上下层 x 差', round(best[0], 3), flush=True)
+    # 直接转顶点（glTF 导入的物体是四元数旋转模式，改 rotation_euler 不起作用）
+    c, s_ = math.cos(math.radians(best[1])), math.sin(math.radians(best[1]))
+    for v in ob.data.vertices: v.co = Vector((v.co.x * c - v.co.y * s_, v.co.x * s_ + v.co.y * c, v.co.z))
+    V = [v.co for v in ob.data.vertices]
+    mn = Vector([min(v[i] for v in V) for i in range(3)]); mx = Vector([max(v[i] for v in V) for i in range(3)])
+    k = CLOUD_W / (mx.x - mn.x); ctr = (mn + mx) / 2
+    for v in ob.data.vertices: v.co = Vector(((v.co.x - ctr.x) * k, (v.co.y - ctr.y) * k, (v.co.z - mn.z) * k))
+    # P2 原网格有开口 / 非流形 / 自穿插 → 体素重建成一整块封闭实体（0.5 m 宽 / 1.4 mm 体素 ≈ 360 格，卷涡刻线保得住）
+    # 小开口塞小球（卷心等处 P2 原本开着口 → 重建后成贯通孔、卷心看到小黑洞）。
+    #   直接补面会和周围曲面穿插（贯通孔反而从 4 涨到 93）→ 改成在开口处放个球，体素重建时自动并成一体。半径 > 2 cm 的大口不塞（多在底面）
+    bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+    be = {e for e in bm.edges if e.is_boundary}; seen = set(); plugs = []; nloop = 0
+    for e0 in be:
+        if e0 in seen: continue
+        stack, loop = [e0], []
+        while stack:
+            e = stack.pop()
+            if e in seen: continue
+            seen.add(e); loop.append(e)
+            for v in e.verts:
+                for e2 in v.link_edges:
+                    if e2 in be and e2 not in seen: stack.append(e2)
+        nloop += 1; pts = [v.co.copy() for e in loop for v in e.verts]
+        c = sum(pts, Vector()) / len(pts); rad = max((p - c).length for p in pts)
+        if rad < 0.02: plugs.append((c, max(rad * 1.35, 0.002)))
+    bm.free()
+    for k_, (c, rad) in enumerate(plugs): _sphere('plug%d' % k_, c, rad)
+    if plugs:
+        for o in bpy.context.scene.objects: o.select_set(o.name.startswith('plug') or o == ob)
+        bpy.context.view_layer.objects.active = ob; bpy.ops.object.join()
+    print('  开口 %d 个，塞球 %d 个' % (nloop, len(plugs)), flush=True)
+    # 先向内加厚 1.5 个体素（同 Tools/p2/blender_repair.py）：单层壳 / 开口处有了厚度，体素重建才不会打碎（不加厚时最大一块只剩 1000 顶点）
+    so = ob.modifiers.new('sol', 'SOLIDIFY'); so.thickness = 0.0014 * 1.5; so.offset = -1.0; so.use_quality_normals = True; apply_mods(ob)
+    rm = ob.modifiers.new('rm', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.0014; rm.adaptivity = 0.0; apply_mods(ob)
+    keep_largest_shell(ob)        # P2 网格里的夹层 / 碎渣重建后成了内部空腔壳和悬浮小块 → 只留最大的一块
+    sm = ob.modifiers.new('sm', 'SMOOTH'); sm.factor = 0.45; sm.iterations = 4; apply_mods(ob)   # 体素台阶感磨掉（2 次时刻线边上有锯齿）
+    # 底面切平 3 mm（底下是台阶 / 地面，切平后干净）
+    bm_ = bmesh.new(); bmesh.ops.create_cube(bm_, size=1.0); me = bpy.data.meshes.new('cut'); bm_.to_mesh(me); bm_.free()
+    cut = link(me, 'cut'); cut.scale = (2, 2, 0.5); cut.location = (0, 0, -0.25 + 0.003)
+    boolean(ob, cut)
+    for v in ob.data.vertices: v.co.z -= 0.003
+    dc = ob.modifiers.new('dc', 'DECIMATE'); dc.ratio = min(1.0, 70000 / max(1, len(ob.data.polygons) * 2)); apply_mods(ob)
+    ob.data.materials.clear(); ob.data.materials.append(bpy.data.materials.new('marble'))
+    print('CLOUD cover_cloud  %.3f × %.3f × %.3f m' % tuple(ob.dimensions), flush=True)
+    return ob
+
+
 BUILDERS = {'cover_stele_zh': lambda: stele_hf('zh'), 'cover_stele_en': lambda: stele_hf('en'), 'cover_seal': seal}
 for _k in STEPS:
     for _l in ('zh', 'en'):
         BUILDERS[f'cover_{_k}_{_l}'] = (lambda k=_k, l=_l: step_block(k, l))
 for _l in ('zh', 'en'):
     BUILDERS[f'cover_quit_{_l}'] = (lambda l=_l: quit_stone(l))
+BUILDERS['cover_cloud'] = p2_cloud
 for _k, _v in CHIPS.items():
     for _l in _v[3]:
         BUILDERS[f'cover_{_k}_{_l}'] = (lambda k=_k, l=_l: chip_stone(k, l))
-RES_OF = {'cover_stele_zh': 2048, 'cover_stele_en': 2048, 'cover_seal': 512}
+RES_OF = {'cover_stele_zh': 2048, 'cover_stele_en': 2048, 'cover_seal': 512, 'cover_cloud': 2048}
 MAT_OF = {'cover_seal': 'bronze_material'}   # 函数在后面才定义，这里先记名字   # 其他（台阶 / 碎石）1024：面积小，0.35 mm / 像素已够头显近看
 
 
@@ -525,10 +626,40 @@ def check(ob):
     r = dict(tris=len(bm.faces), nonmanifold=sum(1 for e in bm.edges if not e.is_manifold),
              degenerate=sum(1 for f in bm.faces if f.calc_area() < 1e-12), loose=sum(1 for v in bm.verts if not v.link_faces),
              inside_out=bm.calc_volume(signed=True) < 0, gold_faces=sum(1 for f in bm.faces if f.material_index == 1))
+    # 亏格（贯通孔个数）：封闭网格 χ = V − E + F = 2 × 壳数 − 2 × 亏格
+    par = list(range(len(bm.verts)))
+    def fd(i):
+        while par[i] != i: par[i] = par[par[i]]; i = par[i]
+        return i
+    for e in bm.edges: par[fd(e.verts[0].index)] = fd(e.verts[1].index)
+    shells = len({fd(i) for i in range(len(bm.verts))})
+    r['genus'] = (2 * shells - (len(bm.verts) - len(bm.edges) + len(bm.faces))) // 2; r['shells'] = shells
     bm.free(); return r
 
 
+XATLAS_OF = {'cover_cloud'}   # 有机曲面（体素重建的 P2 件）：smart_project 切成成千上万个小岛 → 烘焙后刻线里冒黑点（11-26 卷云暗像素 3.7%）
+
+
+def unwrap_xatlas(ob, res):
+    """xatlas 分块（系统 Python 跑 Tools/p2/xatlas_uv.py，同 blender_repair.py）：先三角化，按三角形顺序把每个角的 UV 读回来"""
+    import numpy as np, subprocess, tempfile
+    bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(ob.data); bm.free()
+    if not ob.data.uv_layers: ob.data.uv_layers.new(name='UVMap')
+    nv = len(ob.data.vertices); V = np.empty(nv * 3, np.float32); ob.data.vertices.foreach_get('co', V)
+    F = np.array([p.vertices[:] for p in ob.data.polygons], np.int32)
+    td = tempfile.mkdtemp(); fi, fo = os.path.join(td, 'in.npz'), os.path.join(td, 'out.npz')
+    np.savez(fi, verts=V.reshape(-1, 3), faces=F)
+    r = subprocess.run(['/usr/bin/env', 'python3', os.path.join(PROJ, 'Tools', 'p2', 'xatlas_uv.py'), fi, fo, str(res), '6'],
+                       capture_output=True, text=True, env={k: v for k, v in os.environ.items() if not k.startswith('PYTHON')})
+    print(r.stdout.strip(), r.stderr.strip()[-400:], flush=True)
+    cu = np.load(fo)['corner_uv'].reshape(-1, 2)
+    loop_order = np.array([li for p in ob.data.polygons for li in p.loop_indices])
+    uvs = np.empty((len(ob.data.loops), 2), np.float32); uvs[loop_order] = cu
+    ob.data.uv_layers.active.data.foreach_set('uv', uvs.ravel())
+
+
 def unwrap(ob):
+    if ob.name in XATLAS_OF: return unwrap_xatlas(ob, RES_OF.get(ob.name, 1024))
     select_only(ob)
     with bpy.context.temp_override(active_object=ob, object=ob, selected_objects=[ob], edit_object=ob):
         bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
@@ -679,10 +810,17 @@ def bake_self(ob, name, res=RES, mat_fn=None):
     ob.material_slots[0].material = mm; ob.material_slots[1].material = gm
 
 
-def preview(ob, name):
+def preview(ob, name, fast=False):
     """检查用渲染：正面 / 左前 45° / 刻字近景（暖色主光左前方、弱补光，和封面氛围一致）"""
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 64; sc.cycles.use_denoising = True
     sc.render.resolution_x, sc.render.resolution_y = 1400, 1000
+    if fast:   # 调形体：小图、少采样、走 GPU（机器忙时 CPU 渲染会被饿死）
+        sc.cycles.samples = 16; sc.render.resolution_x, sc.render.resolution_y = 900, 640
+        try:
+            pref = bpy.context.preferences.addons['cycles'].preferences; pref.compute_device_type = 'METAL'; pref.get_devices()
+            for d in pref.devices: d.use = True
+            sc.cycles.device = 'GPU'
+        except Exception as ex: print('GPU 不可用', ex)
     w = bpy.data.worlds.new('w'); w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (0.05, 0.045, 0.04, 1); sc.world = w
     def light(n, loc, e, size, col):
         l = bpy.data.lights.new(n, 'AREA'); l.energy = e; l.size = size; l.color = col
@@ -692,6 +830,7 @@ def preview(ob, name):
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
     bb = [ob.matrix_world @ Vector(c) for c in ob.bound_box]; ctr = sum(bb, Vector()) / 8
     for tag, off, lens, tgt in (('front', (0, -1.1, 0.05), 50, ctr), ('angle', (-0.75, -0.8, 0.25), 50, ctr), ('close', (0.05, -0.32, 0.03), 50, ctr + Vector((0.02, 0, 0.0)))):
+        if fast and tag == 'close': continue
         cam.data.lens = lens; cam.location = ctr + Vector(off)
         cam.rotation_euler = (tgt - cam.location).to_track_quat('-Z', 'Y').to_euler()
         sc.render.filepath = os.path.join(PRE, f'{name}_{tag}.png'); bpy.ops.render.render(write_still=True)
@@ -705,7 +844,14 @@ for name, fn in BUILDERS.items():
     r = check(ob)
     # 平滑着色 + 夹角 > 30° 的边标硬边（槽口 / 断口 / 棱）：顶点能共享，导出量少一半以上（11-25 全平直着色时残碑 58 万顶点）
     for p in ob.data.polygons: p.use_smooth = True
-    ob.data.set_sharp_from_angle(angle=math.radians(30))
+    if name not in XATLAS_OF: ob.data.set_sharp_from_angle(angle=math.radians(30))   # 有机件（卷云）不标硬边：刻线边上的小三角会被逐个标硬，渲出锯齿
+    if SHAPE:
+        line = f"{name:14s} 三角面 {r['tris']:6d}  非流形边 {r['nonmanifold']}  退化面 {r['degenerate']}  松散点 {r['loose']}  法线朝里 {r['inside_out']}  壳 {r['shells']}  贯通孔 {r['genus']}  尺寸 {[round(d, 3) for d in ob.dimensions]}"
+        print(line, flush=True); REPORT.append(line)
+        mt = bpy.data.materials.new('white'); mt.use_nodes = True
+        bs = mt.node_tree.nodes['Principled BSDF']; bs.inputs['Base Color'].default_value = (0.82, 0.79, 0.74, 1); bs.inputs['Roughness'].default_value = 0.55
+        ob.data.materials.clear(); ob.data.materials.append(mt)
+        preview(ob, name, fast=True); continue
     if GEOM_ONLY:
         line = f"{name:14s} 三角面 {r['tris']:6d}  非流形边 {r['nonmanifold']}  退化面 {r['degenerate']}  松散点 {r['loose']}  法线朝里 {r['inside_out']}  金箔面 {r['gold_faces']}"
         print(line, flush=True); REPORT.append(line)
