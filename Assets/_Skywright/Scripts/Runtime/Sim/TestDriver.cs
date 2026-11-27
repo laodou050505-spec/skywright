@@ -86,6 +86,13 @@ namespace Skywright
                     if (game.state is not (GameState.Playing or GameState.Holding)) break;
                     if (game.Progress >= 1f) continue;
                 }
+                // 11-27：像会玩的真人一样用工具——起风预警时先冻结塔顶（有冻结可用的话），风来时先不放块，等风停
+                var wind = game.GetComponent<Wind>(); var spells = game.spells;
+                if (wind && wind.Active)
+                {
+                    if (spells && spells.CanCast(Spell.Freeze) && wind.Warning && spells.Cast(Spell.Freeze)) Log("  起风预警：冻结塔顶");
+                    float ww = 0; while (wind.Active && ww < 10f && game.state is GameState.Playing or GameState.Holding) { ww += Time.deltaTime; yield return null; }
+                }
                 float wait = 0;
                 while ((!sp.current || sp.current.state != PieceState.Waiting) && wait < 6f && game.state is GameState.Playing or GameState.Holding) { wait += Time.deltaTime; yield return null; }
                 if (game.state is not (GameState.Playing or GameState.Holding)) break;
@@ -126,6 +133,8 @@ namespace Skywright
                 // 等放稳
                 float st = 0;
                 while (st < 5f && !(tower.Settled && sp.current && sp.current.state == PieceState.Waiting) && game.state is GameState.Playing or GameState.Holding) { st += Time.deltaTime; yield return null; }
+                // 金球攒下的能量：塔顶活动的块多了就冻结（留一份给起风前用）
+                if (spells && spells.charges >= 2 && tower.pieces.FindAll(x => x && x.state == PieceState.Placed).Count >= 4 && spells.Cast(Spell.Freeze)) Log("  能量多了：冻结塔顶");
                 Log($"第 {placed} 块 {p.def.zh}·{PieceMats.Defs[p.mat].zh}（{planner?.lastInfo}）→ {p.state}  塔高 {tower.Height * 100:0.0}cm  进度 {game.Progress * 100:0}%  下沉 {tower.sunk * 100:0.0}cm  冻结 {tower.frozenRoot.transform.childCount - 1}  掉 {tower.fallenCount}");
                 if (shotDir != null && placed % 5 == 0) Shots.Save(game.head, $"{shotDir}/play_{placed:00}.png");
                 if (shotDir != null && observe) Shots.Save(Observer(), $"{shotDir}/obs_{placed:00}.png", 900, 1100);

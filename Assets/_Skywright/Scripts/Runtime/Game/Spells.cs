@@ -22,7 +22,12 @@ namespace Skywright
         readonly Material[] pipMats = new Material[3];
         float[] glow = new float[3];
         GameTuning G => GameTuning.I;
-        public bool Enabled => game && game.Level != null && game.Level.goldSpells;
+        public bool Enabled => game && game.Level != null && (game.Level.goldSpells || game.Level.wind);
+        bool GoldLevel => game && game.Level != null && game.Level.goldSpells;
+        /// <summary>11-27 降难度：有风的关卡开局送一次“冻结”（不用金球攒）。第 4 关第一次起风时手里就有防风工具</summary>
+        public int freeFreeze;
+        public bool CanCast(Spell sp) => charges > 0 || (sp == Spell.Freeze && freeFreeze > 0);
+        public bool AnyReady => charges > 0 || freeFreeze > 0;
 
         public void Build(SkyGame g, Transform rulerRoot)
         {
@@ -58,11 +63,13 @@ namespace Skywright
 
         void SetVisible(bool on)
         {
-            foreach (var m in medals) if (m && m.gameObject.activeSelf != on) m.gameObject.SetActive(on);
-            if (medals[0]) foreach (Transform c in medals[0].parent) if (c.name.StartsWith("Charge") && c.gameObject.activeSelf != on) c.gameObject.SetActive(on);
+            // 没有金球的有风关卡：只露出冻结那一枚符文，不显示能量金钉
+            for (int i = 0; i < 3; i++) { var m = medals[i]; bool v = on && (GoldLevel || i == 0); if (m && m.gameObject.activeSelf != v) m.gameObject.SetActive(v); }
+            bool pips = on && GoldLevel;
+            if (medals[0]) foreach (Transform c in medals[0].parent) if (c.name.StartsWith("Charge") && c.gameObject.activeSelf != pips) c.gameObject.SetActive(pips);
         }
 
-        public void ResetLevel() { charges = 0; counted.Clear(); }
+        public void ResetLevel() { charges = 0; counted.Clear(); freeFreeze = game && game.Level != null && game.Level.wind ? 1 : 0; }
 
         void Update()
         {
@@ -77,7 +84,8 @@ namespace Skywright
             for (int i = 0; i < 3; i++)
             {
                 if (!medals[i]) continue;
-                float target = charges > 0 ? 1.1f + 0.15f * Mathf.Sin(Time.time * 1.4f + i) : 0.12f;
+                bool ready = charges > 0 || (i == 0 && freeFreeze > 0);
+                float target = ready ? 1.1f + 0.15f * Mathf.Sin(Time.time * 1.4f + i) : 0.12f;
                 glow[i] = Mathf.MoveTowards(glow[i], target, dt * 1.5f);
                 glyphMats[i].SetFloat("_Glow", glow[i]);
                 pipMats[i].SetColor("_EmissionColor", i < charges ? new Color(1.6f, 1.05f, 0.4f) : Color.black);
@@ -86,18 +94,18 @@ namespace Skywright
             }
             // 捏徽章施法（只在有能量、局内时）
             var input = game.input;
-            if (charges <= 0 || !input || game.state is not (GameState.Playing or GameState.Holding)) return;
+            if (!AnyReady || !input || game.state is not (GameState.Playing or GameState.Holding)) return;
             for (int s = 0; s < 2; s++)
             {
                 if (!input.pinchDown[s] || !input.hands[s].tracked || game.grabber.Held(s)) continue;
                 for (int i = 0; i < 3; i++)
-                    if (medals[i] && Vector3.Distance(input.hands[s].pinchPoint, medals[i].position) < 0.045f) { Cast((Spell)i); return; }
+                    if (medals[i] && medals[i].gameObject.activeInHierarchy && Vector3.Distance(input.hands[s].pinchPoint, medals[i].position) < 0.045f) { Cast((Spell)i); return; }
             }
         }
 
         public bool Cast(Spell sp)
         {
-            if (charges <= 0) return false;
+            if (!CanCast(sp)) return false;
             bool ok = sp switch
             {
                 Spell.Freeze => game.tower.FreezeTop(3) > 0,
@@ -106,7 +114,7 @@ namespace Skywright
                 _ => false,
             };
             if (!ok) return false;
-            charges--;
+            if (sp == Spell.Freeze && freeFreeze > 0) freeFreeze--; else charges--;   // 先用送的那次冻结
             Sfx.Play("spell_cast", medals[(int)sp] ? medals[(int)sp].position : game.tower.Center, 0.9f);
             glow[(int)sp] = 3f;
             Debug.Log($"[SW] 善咒：{sp}，剩余能量 {charges}");

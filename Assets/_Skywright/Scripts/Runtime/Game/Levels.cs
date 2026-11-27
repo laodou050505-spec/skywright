@@ -16,6 +16,7 @@ namespace Skywright
         public List<BagItem> bag = new();
         public int pieceLimit;          // 0 = 不限
         public bool wind;
+        public float windScale = 1f;    // 风力倍数（11-27：第 4 关第一次起风减半，当作风的教学关）
         public bool goldSpells;
         public List<(Shape, Mat)> fixedSequence;   // 第 10 关：固定出块
     }
@@ -41,11 +42,13 @@ namespace Skywright
         {
             if (all == null) Build();
             var src = all[all.Count - 1];
-            var l = new LevelDef { index = -1, zh = "无尽", en = "Endless", targetHeight = 0.36f + 0.06f * stage, wind = true, goldSpells = true };
+            var l = new LevelDef { index = -1, zh = "无尽", en = "Endless", targetHeight = 0.34f + 0.05f * stage, wind = true, goldSpells = true };
             l.bag.AddRange(src.bag);
             return l;
         }
 
+        // 11-27 降难度（用户：整体降低、别让玩家卡住）：第 4 关风减半；6～12 关目标降 3～6 cm；第 9 关 16 → 18 块；无尽起点 36 → 34 cm、每层 +5 cm。
+        //   有风的关卡开局送一次冻结（Spells.freeFreeze）。机器人（会躲风、会用冻结）每关 3 个种子都要能过
         static void Build()
         {
             all = new List<LevelDef>();
@@ -54,18 +57,18 @@ namespace Skywright
             var l1 = L("第一块石头", "First Stone", 0.20f); Basic(l1);
             var l2 = L("横梁", "The Lintel", 0.24f); Basic(l2); l2.bag.Add(new BagItem(Shape.Bar, Mat.Stone, 1));
             var l3 = L("冰", "Ice", 0.28f); Basic(l3); l3.bag.Add(new BagItem(Shape.Pillar, Mat.Stone, 2)); l3.bag.Add(new BagItem(Shape.ZBrick, Mat.Terra, 1)); l3.bag.Add(new BagItem(Shape.Cube, Mat.Ice, 2));
-            var l4 = L("起风了", "Wind Rising", 0.30f); Basic(l4); l4.bag.Add(new BagItem(Shape.Arch, Mat.Stone, 1)); l4.bag.Add(new BagItem(Shape.Capital, Mat.Brass, 1)); l4.bag.Add(new BagItem(Shape.Pillar, Mat.Jade, 2)); l4.wind = true;
+            var l4 = L("起风了", "Wind Rising", 0.28f); Basic(l4); l4.windScale = 0.5f; l4.bag.Add(new BagItem(Shape.Arch, Mat.Stone, 1)); l4.bag.Add(new BagItem(Shape.Capital, Mat.Brass, 1)); l4.bag.Add(new BagItem(Shape.Pillar, Mat.Jade, 2)); l4.wind = true;
             var l5 = L("琥珀", "Amber", 0.32f); Basic(l5); l5.bag.Add(new BagItem(Shape.Corbel, Mat.Stone, 1)); l5.bag.Add(new BagItem(Shape.Column, Mat.Stone, 1)); l5.bag.Add(new BagItem(Shape.Cube, Mat.Glue, 2)); l5.bag.Add(new BagItem(Shape.Capital, Mat.Brass, 1));
-            var l6 = L("轻与重", "Light and Heavy", 0.34f); Basic(l6); l6.bag.Add(new BagItem(Shape.Stair, Mat.Terra, 1)); l6.bag.Add(new BagItem(Shape.Slab, Mat.Balloon, 1)); l6.bag.Add(new BagItem(Shape.Bar, Mat.Iron, 1)); l6.bag.Add(new BagItem(Shape.Arch, Mat.Stone, 1));
-            var l7 = L("弹簧", "Springs", 0.36f); Basic(l7); l7.bag.Add(new BagItem(Shape.Wedge, Mat.Stone, 2)); l7.bag.Add(new BagItem(Shape.Keystone, Mat.Jade, 1)); l7.bag.Add(new BagItem(Shape.Cube, Mat.Spring, 1)); l7.bag.Add(new BagItem(Shape.Capital, Mat.Brass, 1));
-            var l8 = L("金", "Gold", 0.38f); Basic(l8); l8.bag.Add(new BagItem(Shape.Orb, Mat.Gold, 2)); l8.bag.Add(new BagItem(Shape.Dome, Mat.Terra, 1)); l8.bag.Add(new BagItem(Shape.Column, Mat.Stone, 1)); l8.bag.Add(new BagItem(Shape.Capital, Mat.Brass, 1)); l8.goldSpells = true;
-            var l9 = L("精打细算", "Every Stone Counts", 0.36f); Basic(l9); l9.bag.Add(new BagItem(Shape.Pillar, Mat.Stone, 2)); l9.bag.Add(new BagItem(Shape.Capital, Mat.Brass, 1)); l9.pieceLimit = 16;
+            var l6 = L("轻与重", "Light and Heavy", 0.31f); Basic(l6); l6.bag.Add(new BagItem(Shape.Stair, Mat.Terra, 1)); l6.bag.Add(new BagItem(Shape.Slab, Mat.Balloon, 1)); l6.bag.Add(new BagItem(Shape.Bar, Mat.Iron, 1)); l6.bag.Add(new BagItem(Shape.Arch, Mat.Stone, 1));
+            var l7 = L("弹簧", "Springs", 0.33f); Basic(l7); l7.bag.Add(new BagItem(Shape.Wedge, Mat.Stone, 2)); l7.bag.Add(new BagItem(Shape.Keystone, Mat.Jade, 1)); l7.bag.Add(new BagItem(Shape.Cube, Mat.Spring, 1)); l7.bag.Add(new BagItem(Shape.Capital, Mat.Brass, 1));
+            var l8 = L("金", "Gold", 0.34f); Basic(l8); l8.bag.Add(new BagItem(Shape.Orb, Mat.Gold, 2)); l8.bag.Add(new BagItem(Shape.Dome, Mat.Terra, 1)); l8.bag.Add(new BagItem(Shape.Column, Mat.Stone, 1)); l8.bag.Add(new BagItem(Shape.Capital, Mat.Brass, 1)); l8.goldSpells = true;
+            var l9 = L("精打细算", "Every Stone Counts", 0.33f); Basic(l9); l9.bag.Add(new BagItem(Shape.Pillar, Mat.Stone, 2)); l9.bag.Add(new BagItem(Shape.Capital, Mat.Brass, 1)); l9.pieceLimit = 18;
             var l10 = L("定数", "The Fixed Order", 0.28f);
             l10.fixedSequence = new List<(Shape, Mat)> {
                 (Shape.Slab, Mat.Stone), (Shape.Cube, Mat.Stone), (Shape.Cube, Mat.Stone), (Shape.Arch, Mat.Stone), (Shape.Wedge, Mat.Terra),
                 (Shape.Wedge, Mat.Terra), (Shape.Pillar, Mat.Jade), (Shape.Capital, Mat.Brass), (Shape.LCorner, Mat.Stone), (Shape.LCorner, Mat.Stone), (Shape.Orb, Mat.Gold) };
-            var l11 = L("风雪", "Wind and Snow", 0.40f); Basic(l11); l11.bag.Add(new BagItem(Shape.Cube, Mat.Ice, 3)); l11.bag.Add(new BagItem(Shape.Bar, Mat.Ice, 1)); l11.bag.Add(new BagItem(Shape.Capital, Mat.Brass, 1)); l11.bag.Add(new BagItem(Shape.Pillar, Mat.Stone, 2)); l11.wind = true;
-            var l12 = L("筑天", "Skywright", 0.46f); Basic(l12, 2);
+            var l11 = L("风雪", "Wind and Snow", 0.36f); Basic(l11); l11.bag.Add(new BagItem(Shape.Cube, Mat.Ice, 3)); l11.bag.Add(new BagItem(Shape.Bar, Mat.Ice, 1)); l11.bag.Add(new BagItem(Shape.Capital, Mat.Brass, 1)); l11.bag.Add(new BagItem(Shape.Pillar, Mat.Stone, 2)); l11.wind = true;
+            var l12 = L("筑天", "Skywright", 0.40f); Basic(l12, 2);
             foreach (var s in new[] { Shape.ZBrick, Shape.Pillar, Shape.Column, Shape.Capital, Shape.Corbel, Shape.Arch, Shape.Stair, Shape.Wedge, Shape.Keystone, Shape.Dome })
                 l12.bag.Add(new BagItem(s, Looks[(int)s % Looks.Length], 1));
             l12.bag.Add(new BagItem(Shape.Cube, Mat.Ice, 1)); l12.bag.Add(new BagItem(Shape.Cube, Mat.Glue, 1)); l12.bag.Add(new BagItem(Shape.Orb, Mat.Gold, 2));

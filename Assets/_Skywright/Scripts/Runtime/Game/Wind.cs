@@ -13,6 +13,8 @@ namespace Skywright
         Phase ph = Phase.Idle; float t, nextIn = 12f; Vector3 dir = Vector3.right;
         ParticleSystem streaks; AudioSource loop;
         public bool Blowing => ph == Phase.Blow;
+        public bool Warning => ph == Phase.Warn;
+        public bool Active => ph is Phase.Warn or Phase.Blow;
         /// <summary>测试用：下一阵风马上来</summary>
         public void ForceSoon() { nextIn = 0.5f; }
         public Vector3 Direction => dir;
@@ -91,7 +93,7 @@ namespace Skywright
             {
                 if (!p || !p.rb || p.rb.isKinematic || p.state is not (PieceState.Placed or PieceState.Falling)) continue;
                 float h = Mathf.Clamp01((p.Center.y - game.tableTop) / 0.4f);
-                p.rb.AddForce(dir * (G.windAccel * gust * (0.4f + 0.6f * h)), ForceMode.Acceleration);
+                p.rb.AddForce(dir * (G.windAccel * (game.Level != null ? game.Level.windScale : 1f) * gust * (0.4f + 0.6f * h)), ForceMode.Acceleration);
                 p.rb.WakeUp();
             }
         }
