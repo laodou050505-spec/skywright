@@ -46,7 +46,10 @@ Shader "Skywright/Glow"
                 t.a *= saturate((_CeilY - i.wp.y) / max(_CeilSoft, 1e-3));
                 if (_Facing > 0) t.a *= pow(abs(dot(normalize(i.nws), normalize(GetCameraPositionWS() - i.wp))), _Facing);   // 体积光：正对视线的地方厚、边缘薄
                 half3 rgb = t.rgb * t.a;
-                return half4(rgb, t.a * (1 - _Add));
+                // 透明度：遮挡部分按不透明度；发光部分跟亮度走（11-27：保险——万一头显仍按非预乘合成，透明度为 0 的纯叠加发光在真实房间前会完全看不见；
+                //   天底项目真机验证过“叠加着色器 alpha 跟亮度”）。编辑器里同样生效，截图仍等于头显
+                half glowA = saturate(max(rgb.r, max(rgb.g, rgb.b))) * _Add * 0.85;
+                return half4(rgb, max(t.a * (1 - _Add), glowA));
             }
             ENDHLSL
         }

@@ -40,7 +40,8 @@ namespace Skywright
             g.onPause += OnPause;
             BuildHud();
             cover = CoverStage.Build(root, g, facing);
-            scene = GameSceneToggle.Build(g); scene.Snap(false);   // 开场在菜单：场景先收着
+            scene = GameSceneToggle.Build(g); scene.Snap(false);
+            if (MRRig.I) MRRig.I.Align(g.standPoint, g.wellCenter, 0.8f);   // 真机开局：等追踪原点稳定后把玩家对齐到站位、面朝井口（之后系统回中也会自动重新对齐）   // 开场在菜单：场景先收着
             if (!PlayerPrefs.HasKey("sw_stood_session")) Show(Page.Stand); else Show(Page.Title);
         }
 
@@ -120,6 +121,7 @@ namespace Skywright
             StoneUI.Button(pageRoot, "Ready", "ui_ready", rp, FaceYaw(rp, -4f, 0f), () =>
             {
                 PlayerPrefs.SetInt("sw_stood_session", 1);
+                if (MRRig.I) MRRig.I.Align(game.standPoint, game.wellCenter);   // 真机：玩家站好后把游戏对齐到他面前（编辑器里不做）
                 if (footprints) StartCoroutine(FadeOut(footprints));
                 Show(Page.Title);
             });
@@ -285,7 +287,7 @@ namespace Skywright
                         LocText val = null;
                         void Show() => val.Set("{0} 米", game.ceiling.ToString("0.00"));
                         val = UIKit.Carved(row.transform, "", At(278, 0.040f) + Vector3.forward * 0.0006f, 0.019f, 0.09f); Show();
-                        var hint = UIKit.Carved(row.transform, "读不到天花板时用这个高度", At(278, 0.016f) + Vector3.forward * 0.0006f, 0.0072f, 0.10f);
+                        var hint = UIKit.Carved(row.transform, "读不到天花板时用这个高度", At(278, 0.014f) + Vector3.forward * 0.0006f, 0.0092f, 0.13f);
                         StoneUI.Inlay(row, "Minus", "ui_minus", At(208, mid), () => { game.SetCeiling(game.ceiling - 0.05f); Show(); }, 0.86f);
                         StoneUI.Inlay(row, "Plus", "ui_plus", At(348, mid), () => { game.SetCeiling(game.ceiling + 0.05f); Show(); }, 0.86f);
                         break;
@@ -383,7 +385,7 @@ namespace Skywright
             if (sc)
             {
                 scoreText = UIKit.Carved(sc.transform, "本局得分 {0}", StoneUI.OnFace(sc, 0.23f, 0.115f, 0.118f, 0.0006f), 0.020f, 0.2f);
-                bestText = UIKit.Carved(sc.transform, "最高", StoneUI.OnFace(sc, 0.23f, 0.115f, 0.062f, 0.0006f), 0.015f, 0.2f);
+                bestText = UIKit.Carved(sc.transform, "最高", StoneUI.OnFace(sc, 0.23f, 0.115f, 0.062f, 0.0006f), 0.017f, 0.2f);
                 sc.gameObject.SetActive(false);
             }
             // 两句跟随提示（11-26 晚：原来是空中的平面字 → 刻在小名牌上，有实物载体；出现 / 消失缓缓缩放，不瞬间切换）
@@ -539,16 +541,16 @@ namespace Skywright
                 if (won && !InEndless)
                 {
                     // 残碑下沿刻上“第 III 层 · 关名”
-                    var lv = UIKit.Carved(plaque.transform, "", StoneUI.OnFace(plaque, 0, 0, 0.014f, 0.0006f) + new Vector3(plaque.mesh.bounds.center.x, 0, 0), 0.0105f, W * 0.8f);
+                    var lv = UIKit.Carved(plaque.transform, "", StoneUI.OnFace(plaque, 0, 0, 0.015f, 0.0006f) + new Vector3(plaque.mesh.bounds.center.x, 0, 0), 0.0125f, W * 0.86f);
                     lv.key = $"第 {Roman[game.levelIndex]} 层 · {game.Level.zh}"; lv.keyEn = $"Level {Roman[game.levelIndex]} · {game.Level.en}"; lv.Apply();
                     if (game.levelIndex >= Levels.All.Count - 1)
                     {
-                        var all = UIKit.Carved(plaque.transform, "十二层都已登顶", StoneUI.OnFace(plaque, 0, 0, plaque.mesh.bounds.size.y - 0.012f, 0.0006f) + new Vector3(plaque.mesh.bounds.center.x, 0, 0), 0.0095f, W * 0.8f);
+                        var all = UIKit.Carved(plaque.transform, "十二层都已登顶", StoneUI.OnFace(plaque, 0, 0, plaque.mesh.bounds.size.y - 0.013f, 0.0006f) + new Vector3(plaque.mesh.bounds.center.x, 0, 0), 0.0115f, W * 0.86f); all.color = UIKit.InkAccent; all.Apply();
                     }
                 }
                 else if (!won && !InEndless)
                 {
-                    var lv = UIKit.Carved(plaque.transform, "", StoneUI.OnFace(plaque, 0, 0, 0.014f, 0.0006f) + new Vector3(plaque.mesh.bounds.center.x, 0, 0), 0.0105f, W * 0.8f);
+                    var lv = UIKit.Carved(plaque.transform, "", StoneUI.OnFace(plaque, 0, 0, 0.015f, 0.0006f) + new Vector3(plaque.mesh.bounds.center.x, 0, 0), 0.0125f, W * 0.86f);
                     lv.key = game.Level.zh; lv.keyEn = game.Level.en; lv.Apply();
                 }
                 else
@@ -563,7 +565,7 @@ namespace Skywright
                         for (int i = 0; i < top.Count; i++)
                         {
                             var row = UIKit.Carved(tab.transform, $"{Roman[i]}      {top[i]}", StoneUI.OnFace(tab, 0.23f, 0.115f, 0.125f - i * 0.023f, 0.0006f), 0.0125f, 0.16f);
-                            if (top[i] == endlessScore && endlessScore > 0) { row.color = new Color(1f, 0.86f, 0.5f); row.Apply(); }
+                            if (top[i] == endlessScore && endlessScore > 0) { row.color = UIKit.InkAccent; row.Apply(); }
                         }
                     }
                 }

@@ -85,8 +85,14 @@ namespace Skywright.EditorTools
             var tpd = camGO.AddComponent<UnityEngine.InputSystem.XR.TrackedPoseDriver>();
             tpd.positionInput = new InputActionProperty(new InputAction("HeadPos", InputActionType.Value, "<XRHMD>/centerEyePosition", expectedControlType: "Vector3"));
             tpd.rotationInput = new InputActionProperty(new InputAction("HeadRot", InputActionType.Value, "<XRHMD>/centerEyeRotation", expectedControlType: "Quaternion"));
+            tpd.trackingStateInput = new InputActionProperty(new InputAction("Tracking State", InputActionType.Value, "<XRHMD>/trackingState", expectedControlType: "Integer"));   // 11-27 照《摘星》真机修复补上
             var pxr = origin.gameObject.AddComponent<ByteDance.PICO.XR.PXR_Manager>();
             pxr.eyeTracking = true;
+            // 11-27：透视合成按“预乘透明度”。所有半透明 / 发光着色器在显卡里都是预乘累加的（Blend One OneMinusSrcAlpha），
+            //   预乘合成 = 最终画面 = 颜色 + 真实房间 ×（1 − 透明度），和编辑器里画在背景上的公式完全一样 → 头显和编辑器看到的一致。
+            //   默认的非预乘合成会再乘一次透明度：叠加型发光（火、微粒、光柱）在真实房间前看不见，半透明云发暗发脏
+            //   （灯阵、天底在真机上都遇到过）。
+            pxr.usePremultipliedAlpha = true;
             var pc = ByteDance.PICO.XR.PXR_ProjectSetting.GetProjectConfig();
             if (pc != null) { pc.handTracking = true; pc.eyeTracking = true; pc.videoSeeThrough = true; EditorUtility.SetDirty(pc); }
             origin.gameObject.AddComponent<MRRig>().cam = cam;

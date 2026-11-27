@@ -210,7 +210,7 @@ namespace Skywright
                 endless.tablet.onLockedPress = () => endless.Wobble();
                 if (endlessLocked)
                 {
-                    var hint = UIKit.Text(endless.transform, "通关第十二关后开启", new Vector3(0, -0.014f, b.max.z + 0.002f), 0.0115f, 0.24f);
+                    var hint = UIKit.Text(endless.transform, "通关第十二关后开启", new Vector3(0, -0.014f, b.max.z + 0.002f), 0.0125f, 0.26f); hint.color = UIKit.Ink; hint.Apply();
                     hint.transform.localRotation = Quaternion.Euler(0, 180f, 0);   // 石件正面朝 +z：字转过来，不然从正面看是镜像
                     endless.hint = hint;
                 }

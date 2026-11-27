@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 320d071764a6444ef8c9ac3e14c198b1, type: 3}
   m_Name: InputTuning
   m_EditorClassIdentifier: Assembly-CSharp::Skywright.InputTuning
-  pinchOn: 0.04
-  pinchOff: 0.055
+  pinchOn: 0.028
+  pinchOff: 0.042
   staleAfter: 6
   lostGrace: 0.2
   lostPrompt: 2.5

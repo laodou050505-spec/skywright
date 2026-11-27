@@ -51,7 +51,7 @@ namespace Skywright
         HandJointLocations locs = new() { jointLocations = new HandJointLocation[(int)HandJoint.JointMax] };
         HandAimState aim;
         EyeTrackingData eye = new() { eyeDatas = new PerEyeData[(int)PerEyeUsage.EyeCount] };
-        bool eyeStarted; float eyeRetry;
+        bool eyeStarted; float eyeRetry; float lastEyeOkT = -9f;
         Vector3 gazeDir;
 
         void Awake() { Instance = this; }
@@ -153,8 +153,10 @@ namespace Skywright
             }
             else
             {
-                bool start = d < T.pinchOn && others >= 1;
-                rawPinch[side] = (sys && d < T.pinchOff) || (was ? d < T.pinchOff : start);
+                // 11-27 照《摘星》头显实测（fc12d07）：原阈值 4.0 / 5.5 cm 自然张手也会误判成捏、松手粘连 → 2.8 / 4.2 cm；
+                //   指尖 ≤ 2.3 cm 或系统确认捏合（且 < 3.2 cm）直接算捏；捏住后只看松开阈值
+                bool start = (sys && d < 0.032f) || d < 0.023f || (d < T.pinchOn && others >= 1);
+                rawPinch[side] = was ? d < T.pinchOff : start;
                 // 防粘连：捏着超过 staleAfter 秒、最近 1.5 秒手几乎没动 → 当已松手
                 if (rawPinch[side] && !was) { pinchT0[side] = Time.time; anchorP[side] = pp; anchorT[side] = Time.time; }
                 if (rawPinch[side])
@@ -183,20 +185,30 @@ namespace Skywright
                 var start = new EyeTrackingStartInfo { needCalibration = 0, mode = EyeTrackingMode.PXR_ETM_BOTH };
                 eyeStarted = PXR_MotionTracking.StartEyeTracking(ref start) == 0;
             }
+            // 11-27 照《摘星》同事头显实测通过的写法（fc12d07）：取数前给每只眼的数据设 API 版本号；视线起点用渲染相机中心（同 PICO 官方
+            //   PXR_EyeGazeCursorDriver，消除眼位偏移视差）；闭眼 < 0.22 不算；和头朝向夹角 > 50° 的异常帧丢掉；眨眼 0.22 秒内保持上一次的视线
             Ray target = new(t.position, t.forward);
             if (eyeStarted)
             {
+                if (eye.eyeDatas != null) for (int i = 0; i < eye.eyeDatas.Length; i++) eye.eyeDatas[i].SetVersion(PXR_MotionTracking.PXR_EYE_TRACKING_API_VERSION);
                 var info = new EyeTrackingDataGetInfo { displayTime = 0, flags = EyeTrackingDataGetFlags.PXR_EYE_POSITION | EyeTrackingDataGetFlags.PXR_EYE_ORIENTATION };
                 if (PXR_MotionTracking.GetEyeTrackingData(ref info, ref eye) == 0 && eye.eyeDatas != null)
                 {
                     var cmb = eye.eyeDatas[(int)PerEyeUsage.Combined];
-                    if (cmb.isPoseValid != 0 && !(cmb.isOpennessValid != 0 && cmb.openness < 0.2f))
+                    if (cmb.isPoseValid != 0 && !(cmb.isOpennessValid != 0 && cmb.openness < 0.22f))
                     {
-                        var o = new Vector3(cmb.pose.position.x, cmb.pose.position.y, -cmb.pose.position.z);
                         var q = new Quaternion(cmb.pose.orientation.x, cmb.pose.orientation.y, -cmb.pose.orientation.z, -cmb.pose.orientation.w);
-                        target = new Ray(World(o), (WorldRot(q) * Vector3.forward).normalized);
-                        EyeTracked = true;
+                        var dir = (WorldRot(q) * Vector3.forward).normalized;
+                        if (dir.sqrMagnitude > 0.5f && Vector3.Angle(dir, t.forward) <= 50f)
+                        {
+                            target = new Ray(t.position, dir);
+                            EyeTracked = true; lastEyeOkT = Time.unscaledTime;
+                        }
                     }
+                }
+                if (!EyeTracked && Time.unscaledTime - lastEyeOkT < 0.22f && gazeDir != Vector3.zero)
+                {   // 眨眼：保持上一次的视线，不跳回头朝向
+                    EyeTracked = true; Gaze = new Ray(t.position, gazeDir.normalized); return;
                 }
             }
             float k = 1f - Mathf.Exp(-Time.unscaledDeltaTime / 0.035f);

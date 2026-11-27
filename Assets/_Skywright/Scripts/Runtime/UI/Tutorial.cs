@@ -21,7 +21,7 @@ namespace Skywright
         Piece held;
         public bool Running => step >= 0 && step < 99;
         const float S = 1.15f;   // 碑放大：230 × 190 mm → 265 × 218 mm
-        static readonly Color Ink = new Color(0.46f, 0.29f, 0.09f);   // 深古铜
+        static Color Ink => UIKit.Ink;   // 深古铜（全游戏刻字同色）
 
         public static Tutorial Begin(SkyGame g, GameFlow f, Transform parent, Vector3 pos, Quaternion rot, float delay = 0f)
         {

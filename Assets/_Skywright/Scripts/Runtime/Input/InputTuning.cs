@@ -9,9 +9,9 @@ namespace Skywright
     {
         [Header("捏合（滞回）")]
         [Tooltip("拇指尖到食指尖小于这个距离算捏住（米）。WarTable 真机实测：真捏时读数 2.1～3.2 cm，所以默认 4.0 cm")]
-        public float pinchOn = 0.040f;
+        public float pinchOn = 0.028f;
         [Tooltip("大于这个距离才算松开（米）。真机松开的手读数 5.1～6.6 cm")]
-        public float pinchOff = 0.055f;
+        public float pinchOff = 0.042f;
         [Tooltip("捏着且手几乎不动超过这么久，按“手指自然蜷着、其实已经松手”处理（秒）。只当悬停，绝不当作落下")]
         public float staleAfter = 6f;
 

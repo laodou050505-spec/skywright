@@ -94,9 +94,9 @@ namespace Skywright
             var plate = StoneUI.Stone(pageRoot, "EndingPlate", "ui_plate", pp, FaceYaw(pp, 6f, -9f));
             if (plate)
             {
-                UIKit.Carved(plate.transform, "十二层都已登顶，天穹从此落在你的柱上", StoneUI.OnFace(plate, 0.29f, 0.145f, 0.045f, 0.0006f), 0.0125f, 0.27f);
-                var u = UIKit.Carved(plate.transform, "无尽之塔已经开启", StoneUI.OnFace(plate, 0.29f, 0.145f, 0.016f, 0.0006f), 0.0105f, 0.27f);
-                u.color = new Color(0.95f, 0.74f, 0.36f); u.Apply();
+                UIKit.Carved(plate.transform, "十二层都已登顶，天穹从此落在你的柱上", StoneUI.OnFace(plate, 0.29f, 0.145f, 0.046f, 0.0006f), 0.0135f, 0.27f);
+                var u = UIKit.Carved(plate.transform, "无尽之塔已经开启", StoneUI.OnFace(plate, 0.29f, 0.145f, 0.017f, 0.0006f), 0.0125f, 0.27f);
+                u.color = UIKit.InkAccent; u.Apply();
                 StartCoroutine(RiseFrom(plate.transform, 0.9f));
             }
             yield return new WaitForSeconds(1.6f);

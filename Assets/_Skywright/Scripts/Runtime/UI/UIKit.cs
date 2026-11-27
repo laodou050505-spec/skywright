@@ -95,9 +95,11 @@ namespace Skywright
         {
             var lt = Text(parent, zh, pos, size, width, align); lt.carved = true;
             lt.transform.localRotation = Quaternion.Euler(0, 180f, 0);   // 石件正面朝 +z，TMP 的字朝 −z → 转过来，否则从正面看是镜像
-            lt.color = new Color(0.86f, 0.64f, 0.30f); lt.Apply();
+            lt.color = Ink; lt.Apply();
             return lt;
         }
+        /// <summary>11-27 用户：字色在面板上要好认 → 刻在米白大理石上的字一律深古铜（原来浅金 0.86/0.64/0.30 和石面亮度只差一点）；强调用深朱铜</summary>
+        public static readonly Color Ink = new Color(0.46f, 0.29f, 0.09f), InkAccent = new Color(0.60f, 0.19f, 0.06f);
 
         public static void Carve(TMP_Text t)
         {

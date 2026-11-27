@@ -98,6 +98,11 @@ namespace Skywright.EditorTools
                 return "Switched 已切到 Android，等编译完成后再执行一次打包";
             }
             Prepare();
+            // 11-27：运行时新建材质 + 开关键字用到的着色器变体（刻字凹槽、虚影、脚印…）必须在预加载集合里，否则打包被剔除、头显里样子不对。
+            //   集合由 VariantProbe 在编辑器里走一遍各页面采集、Skywright/Save Shader Variants 生成（~/.unity/skywright-tools/variant_sweep.sh）
+            var svc = AssetDatabase.LoadAssetAtPath<UnityEngine.ShaderVariantCollection>(VariantKeeper.AssetPath);
+            if (!svc) return "Failed 缺着色器变体集合 " + VariantKeeper.AssetPath + "：先跑 ~/.unity/skywright-tools/variant_sweep.sh";
+            VariantKeeper.Register(svc);
             PlayerSettings.productName = ProductNameZh;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
