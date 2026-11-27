@@ -92,6 +92,47 @@ MonoBehaviour:
     sealX: -999
   gold: {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
   domePainting: {fileID: 2800000, guid: ce56e0764229f4bba9db0fbeb2472b96, type: 3}
+  rubble:
+  - name: cover_rubble_0
+    mesh: {fileID: 4300000, guid: e5944e511f2e74f78a8acf2e9f56e4ca, type: 2}
+    mats:
+    - {fileID: 2100000, guid: c3167919c8ffe459693e628f8e17bd7c, type: 2}
+    sealX: -999
+  - name: cover_rubble_1
+    mesh: {fileID: 4300000, guid: 9fae97b5821e44249af17c516f965791, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 240cc86498273407090c47f1b7a940a3, type: 2}
+    sealX: -999
+  - name: cover_rubble_2
+    mesh: {fileID: 4300000, guid: e019d3f468e6646d9a9b0f24d57418ea, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 74f69d6987f3648ffba6e65f1770a00c, type: 2}
+    sealX: -999
+  - name: cover_rubble_3
+    mesh: {fileID: 4300000, guid: d8985ce2942bf4e73aa7b963e548bc3e, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 1fed7b34c3d6e40b38e2d91ce0349532, type: 2}
+    sealX: -999
+  - name: cover_rubble_4
+    mesh: {fileID: 4300000, guid: 99a75a8cb16234788b6d1d657a8f905c, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 11d5f85999eff4dcf8468520307d4996, type: 2}
+    sealX: -999
+  - name: cover_rubble_5
+    mesh: {fileID: 4300000, guid: a2ab3597e04d1498284dcbf2e83521bd, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 94d45a5d5eb8a4e429b2951e538a9ea4, type: 2}
+    sealX: -999
+  - name: cover_rubble_6
+    mesh: {fileID: 4300000, guid: 9cf84d9f439ca468e934b5c01d972759, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 330292acb661e4b2487d9df28b1f408f, type: 2}
+    sealX: -999
+  - name: cover_rubble_7
+    mesh: {fileID: 4300000, guid: aaab382cf6ab64310be7c1a4e8fb2ca0, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 218af2acd3e9d4b709ee41896592dd75, type: 2}
+    sealX: -999
   clouds:
   - name: cover_cloud
     mesh: {fileID: 4300000, guid: 7b7a0c592554c4b0ab566eb882c9d960, type: 2}

@@ -23,3 +23,8 @@ MonoBehaviour:
   tripoLogo: {fileID: 2800000, guid: 4f9014d27abf14de59d2cef91eedae4a, type: 3}
   footprint: {fileID: 2800000, guid: 95fc7d0fc177c423ab8dfc069f293b56, type: 3}
   globe: {fileID: 2800000, guid: 2b8bf1db6db654a509d566c2ecd4a1a0, type: 3}
+  tutPinch: {fileID: 2800000, guid: 732bd9985e9ff4239a3dbbc83669046d, type: 3}
+  tutTwist: {fileID: 2800000, guid: 804cb0bfd8469425bab18ca39cc14fe2, type: 3}
+  tutDrop: {fileID: 2800000, guid: 4929fd01699d54ec78b51d7d5ccafdab, type: 3}
+  tutTap: {fileID: 2800000, guid: 687fdfd864607408e864118237a7f319, type: 3}
+  tutGoal: {fileID: 2800000, guid: 06b46350c401d4c79a2dcf74766c1730, type: 3}

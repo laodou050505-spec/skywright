@@ -566,6 +566,34 @@ def p2_cloud():
     return ob
 
 
+# 11-27 用户（图 4）：破顶落下的碎块不能是简单几何体（原来是 Unity 立方体拉伸）→ 程序生成的不规则碎石：
+#   压扁椭球里随机撒点取凸包（有棱有角的石片）→ 轻倒角 → 细分 + 细碎起伏 → 减面到约 300 面；卡拉拉大理石烘焙 256。
+#   Unity 里按碎块尺寸非等比缩放（形状本身就不规则，不会显得是拉伸的方块）；天花板灰泥块用同一批形状换灰泥材质。
+RUBBLE_N = 8
+
+
+def rubble(k):
+    rnd = random.Random(900 + k)
+    sx, sy, sz = rnd.uniform(0.85, 1.15), rnd.uniform(0.6, 1.0), rnd.uniform(0.3, 0.65)
+    bm = bmesh.new()
+    for _ in range(rnd.randint(11, 17)):
+        d = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1))).normalized()
+        r = rnd.uniform(0.55, 1.0)
+        bm.verts.new(Vector((d.x * sx * r, d.y * sy * r, d.z * sz * r)) * 0.05)   # 约 10 cm 见方，Unity 里再缩放
+    res = bmesh.ops.convex_hull(bm, input=list(bm.verts))
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    me = bpy.data.meshes.new(f'rubble{k}'); bm.to_mesh(me); bm.free()
+    ob = link(me, f'cover_rubble_{k}')
+    bv = ob.modifiers.new('bv', 'BEVEL'); bv.width = 0.0025; bv.segments = 2; bv.limit_method = 'ANGLE'; apply_mods(ob)
+    rm = ob.modifiers.new('rm', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.0012; apply_mods(ob)
+    tex = bpy.data.textures.new(f'n{k}', 'CLOUDS'); tex.noise_scale = 0.012; tex.noise_depth = 2
+    ds = ob.modifiers.new('ds', 'DISPLACE'); ds.texture = tex; ds.strength = 0.0025; ds.mid_level = 0.5; apply_mods(ob)
+    dc = ob.modifiers.new('dc', 'DECIMATE'); dc.ratio = min(1.0, 320 / max(1, len(ob.data.polygons) * 2)); apply_mods(ob)
+    ob.data.materials.append(bpy.data.materials.new('marble'))
+    print('RUBBLE %d  %.3f × %.3f × %.3f m' % (k, *ob.dimensions), flush=True)
+    return ob
+
+
 BUILDERS = {'cover_stele_zh': lambda: stele_hf('zh'), 'cover_stele_en': lambda: stele_hf('en'), 'cover_seal': seal}
 for _k in STEPS:
     for _l in LAYOUT['steps'][_k].get('langs', ('zh', 'en')):
@@ -573,10 +601,12 @@ for _k in STEPS:
 for _l in ('zh', 'en'):
     BUILDERS[f'cover_quit_{_l}'] = (lambda l=_l: quit_stone(l))
 BUILDERS['cover_cloud'] = p2_cloud
+for _k in range(RUBBLE_N):
+    BUILDERS[f'cover_rubble_{_k}'] = (lambda k=_k: rubble(k))
 for _k, _v in CHIPS.items():
     for _l in _v[3]:
         BUILDERS[f'cover_{_k}_{_l}'] = (lambda k=_k, l=_l: chip_stone(k, l))
-RES_OF = {'cover_stele_zh': 2048, 'cover_stele_en': 2048, 'cover_seal': 512, 'cover_cloud': 2048, **{f'cover_ui_tier{i}_zh': 512 for i in range(1, 13)}}
+RES_OF = {'cover_stele_zh': 2048, 'cover_stele_en': 2048, 'cover_seal': 512, 'cover_cloud': 2048, **{f'cover_ui_tier{i}_zh': 512 for i in range(1, 13)}, **{f'cover_rubble_{i}': 256 for i in range(8)}}
 MAT_OF = {'cover_seal': 'bronze_material'}   # 函数在后面才定义，这里先记名字   # 其他（台阶 / 碎石）1024：面积小，0.35 mm / 像素已够头显近看
 
 

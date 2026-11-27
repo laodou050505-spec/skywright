@@ -90,17 +90,17 @@ namespace Skywright
             // 11-26 设置 / 结算
             // 11-26 第 1 关边玩边学
             ["捏住石块"] = "Pinch a stone",
-            ["伸手到云口，用拇指和食指\n捏住刚落下的石块"] = "Reach to the cloud mouth and\npinch the stone with thumb and index",
+            ["手伸到左边云口，\n拇指和食指指尖\n捏在一起，\n就能拿起石块"] = "Reach the cloud\nmouth on your left.\nTouch thumb and\nindex fingertips\nto pick up a stone",
             ["转动石块"] = "Turn the stone",
-            ["像拧门把手那样转手腕：侧翻\n像拧旋钮那样水平转：转向\n每次 90°，转过一半就会吸过去"] = "Twist like a door handle: tip it over\nTurn like a dial: spin it around\n90° steps - past halfway it snaps",
+            ["捏着石块拧一下手腕，\n它会自己转 90°。\n左右拧、前后翻、\n水平转都可以；\n手腕回正不会转回去"] = "Pinch, then give\nyour wrist a twist:\nthe stone turns 90°.\nTwist, tilt or spin.\nTurning back is free",
             ["对准井口"] = "Aim at the well",
-            ["把石块拿到井口正上方\n塔顶会出现金色的落点"] = "Hold the stone above the well\nA golden shadow marks where it lands",
+            ["把石块拿到\n中间井口的正上方，\n塔顶会出现金色落点"] = "Hold the stone\nabove the well.\nA golden shadow\nshows where it lands",
             ["放下"] = "Let go",
-            ["张开手指，石块落到落点上\n在井口外松手，石块会停在半空，\n可以换个手势再捏"] = "Open your fingers to drop it\nLet go away from the well and it floats,\nso you can re-grip and turn further",
+            ["张开手指，石块落下。\n在井口外张手，\n石块会停在半空，\n等你再来捏"] = "Open your fingers\nto drop it.\nAway from the well\nit waits in the air",
             ["目标"] = "The goal",
-            ["一块块叠高，直到罗马柱标尺长到顶\n塔稳住 3 秒，就会顶破天花板"] = "Stack until the column gauge is complete\nHold steady for 3 seconds\nand the tower breaks the ceiling",
+            ["一块块往上叠，\n叠到右边罗马柱的高度；\n塔稳住 3 秒，\n就会顶破天花板"] = "Stack up to the\nheight of the column\non your right.\nHold 3 seconds\nto break the sky",
             ["累了就歇一歇"] = "Take a break",
-            ["伸出食指，戳一下右前方的“暂停”石，\n时间会停下来，塔也不会倒"] = "Tap the PAUSE stone on your right\nwith one finger - time stops, the tower stays put",
+            ["伸出食指，\n戳一下右边的\n“暂停”石，\n时间会停下来，\n塔也不会倒"] = "Tap the PAUSE\nstone on your right\nwith one finger:\ntime stops and\nthe tower stays",
         };
     }
 }

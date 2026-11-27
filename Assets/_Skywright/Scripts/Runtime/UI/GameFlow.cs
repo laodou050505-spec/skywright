@@ -428,9 +428,9 @@ namespace Skywright
             hud.gameObject.SetActive(true);
             hud.Find("ScoreStele").gameObject.SetActive(InEndless);
             resultTimer = -1;
-            // 第 1 关 = 教学关：边玩边学（提示碑立在井口左前方桌上，微微后仰）
+            // 第 1 关 = 教学关：边玩边学（提示碑立在井口正后方、比桌面高 58 cm 的空中，玩家平视往下约 14°）
             bool hadTut = tutorial; if (tutorial) tutorial.Stop();
-            if (!InEndless && game.levelIndex == 0) { var tp = P(-0.27f, 0.0f, -0.20f); tutorial = Tutorial.Begin(game, this, root, tp, FaceYaw(tp, 12f, -14f), hadTut ? 0.75f : 0f); }
+            if (!InEndless && game.levelIndex == 0) { var tp = P(-0.04f, 0.58f, 0.22f); tutorial = Tutorial.Begin(game, this, root, tp, FaceYaw(tp, 0f, -12f), hadTut ? 0.75f : 0f); }   // 11-27：原来平放在左前方桌面（俯视 65°、看不清）→ 井口正后方的空中
             Sfx.Music(InEndless ? "music_endless" : "music_play", 0.7f);
             RestoreMouth();
         }

@@ -65,6 +65,9 @@ namespace Skywright.EditorTools
             // 11-26 大理石卷云（P2 白模 + 卡拉拉大理石烘焙）
             art.clouds = File.Exists($"{Dir}/cover_cloud.bytes") ? new[] { Stone("cover_cloud", 2048) } : new CoverArt.Piece[0];
             Tex("Assets/_Skywright/Art/Cover/cover_dome.png", true, false, 2048);   // 穹顶油画（banana_pro 2K；4K 接口报图太大）
+            var rb = new System.Collections.Generic.List<CoverArt.Piece>();
+            for (int i = 0; i < 16; i++) if (File.Exists($"{Dir}/cover_rubble_{i}.bytes")) rb.Add(Stone($"cover_rubble_{i}", 256));
+            art.rubble = rb.ToArray();
             art.domePainting = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/_Skywright/Art/Cover/cover_dome.png");
             EditorUtility.SetDirty(art); AssetDatabase.SaveAssets();
             return log.ToString();

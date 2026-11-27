@@ -67,12 +67,13 @@ namespace Skywright
             // 天花板下的云团
             var cmat = A.Cloud(A.dustAtlas ? A.dustAtlas : A.clouds[0], new Color(1.05f, 1.04f, 1.02f, 0.32f), 0.12f);   // 写实烟雾团（照片质感）比画出来的云更像真的云气；低透明度：很多片叠成一层云气，看不出单片轮廓
             cmat.SetFloat("_Fade", 0.5f);   // 离眼睛近的云淡出，不糊成光斑
-            cmat.SetFloat("_CeilY", g.ceiling - 0.01f); cmat.SetFloat("_CeilSoft", 0.14f);   // 碰到天花板前就淡掉，不留直边
+            // 11-27 用户（图 1：头显里云不能有明显截面）：原来云片中心在天花板下 16 cm、云片 45～90 cm 大，上半截伸过天花板被遮挡面切出直边，
+            //   逐像素按高度淡出又在云片中间画出一道横线。改为云片整片都在天花板下（中心下 32 cm、云片 30～55 cm → 最高离天花板 ≥ 4 cm），不再按高度淡出
             clouds = Scenery.MakeParticles("CeilingClouds", root, cmat, 70);
             clouds.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard;   // 正对视线：一团团浮在天花板下（平铺会像墙纸贴纸）
             if (A.dustAtlas) Scenery.CloudSheet(clouds, 2, 2, 3);   // 圆团 / 低铺两种；画出来的积云 / 卷云悬在真实房间里像剪纸、像笔刷
-            clouds.transform.localPosition = new Vector3(0, -0.16f, 0);
-            var cm = clouds.main; cm.startLifetime = new ParticleSystem.MinMaxCurve(9f, 14f); cm.startSize = new ParticleSystem.MinMaxCurve(0.45f, 0.9f);
+            clouds.transform.localPosition = new Vector3(0, -0.32f, 0);
+            var cm = clouds.main; cm.startLifetime = new ParticleSystem.MinMaxCurve(9f, 14f); cm.startSize = new ParticleSystem.MinMaxCurve(0.30f, 0.55f);
             cm.startSpeed = new ParticleSystem.MinMaxCurve(0.004f, 0.012f); cm.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2);
             cm.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 1f, 1f), new Color(1f, 0.96f, 0.9f));
             var ce = clouds.emission; ce.rateOverTime = 0;
@@ -92,7 +93,8 @@ namespace Skywright
             um.simulationSpace = ParticleSystemSimulationSpace.World; um.gravityModifier = 0.02f;
             var ue = dust.emission; ue.rateOverTime = 0; ue.SetBursts(new[] { new ParticleSystem.Burst(0, 26) });
             var us = dust.shape; us.shapeType = ParticleSystemShapeType.Cone; us.angle = 60; us.radius = R; us.rotation = new Vector3(90, 0, 0);
-            var usz = dust.sizeOverLifetime; usz.enabled = true; usz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0.6f, 1, 1.8f));
+            us.position = new Vector3(0, -0.18f, 0);   // 发射面在天花板下 18 cm（偏移在粒子系统自身坐标里，不随锥形旋转）：刚出生的烟团不伸过天花板被切出直边
+            var usz = dust.sizeOverLifetime; usz.enabled = true; usz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0.6f, 1, 1.5f));
             Scenery.FadeInOut(dust, 0.3f);   // 边落边淡，不在半空停住
             // 洞里飘下来的金色微粒
             fallMotes = Scenery.MakeParticles("SkyMotes", root, A.Glow(A.spark, new Color(2.4f, 1.7f, 0.8f, 1f), 1f), 60);
@@ -161,7 +163,7 @@ namespace Skywright
                     var dr = d.AddComponent<MeshRenderer>(); dr.sharedMaterial = columnMat;
                     float tv = Random.Range(0.94f, 1.03f); mpb.SetColor("_BaseColor", new Color(0.92f * tv, 0.89f * tv, 0.83f * tv * Random.Range(0.97f, 1.02f))); dr.SetPropertyBlock(mpb);
                     var j = new GameObject("joint"); j.transform.SetParent(column, false);   // 接缝：比柱身细一圈、偏暗
-                    j.AddComponent<MeshFilter>().sharedMesh = ColumnMesh(R - 0.006f, top0 - y - h + 0.0016f, top0 - y - h - 0.0016f, 0, 0, 0);
+                    j.AddComponent<MeshFilter>().sharedMesh = ColumnMesh(R - 0.010f, top0 - y - h + 0.0016f, top0 - y - h - 0.0016f, 0, 0, 0);   // 比凹槽底（7 mm）还深，只从倒角缝里露一线暗色
                     var jr = j.AddComponent<MeshRenderer>(); jr.sharedMaterial = columnMat; mpb.SetColor("_BaseColor", new Color(0.45f, 0.42f, 0.38f)); jr.SetPropertyBlock(mpb);
                     y += h; idx++;
                 }
@@ -183,9 +185,25 @@ namespace Skywright
 
         void SpawnChunk(Material m, Vector3 pos, Vector3 vel, Vector3 size)
         {
-            var g = GameObject.CreatePrimitive(PrimitiveType.Cube); g.name = "Chunk"; g.layer = Layers.Loose;
-            g.transform.SetParent(transform, true); g.transform.SetPositionAndRotation(pos, Random.rotation); g.transform.localScale = size;
-            g.GetComponent<Renderer>().sharedMaterial = m;
+            // 11-27 用户：落下的碎块不能是简单几何体 → 程序生成的不规则碎石（CoverArt.rubble），没有时才退回立方体
+            var art = CoverArt.I; GameObject g;
+            if (art && art.rubble != null && art.rubble.Length > 0)
+            {
+                var pc = art.rubble[Random.Range(0, art.rubble.Length)];
+                g = new GameObject("Chunk"); g.layer = Layers.Loose;
+                g.AddComponent<MeshFilter>().sharedMesh = pc.mesh;
+                g.AddComponent<MeshRenderer>().sharedMaterial = m == chunkMarble && pc.mats != null && pc.mats.Length > 0 ? pc.mats[0] : m;   // 大理石块用烘焙的大理石；灰泥块换灰泥
+                var mc = g.AddComponent<MeshCollider>(); mc.sharedMesh = pc.mesh; mc.convex = true;
+                var bs = pc.mesh.bounds.size;
+                g.transform.SetParent(transform, true); g.transform.SetPositionAndRotation(pos, Random.rotation);
+                g.transform.localScale = new Vector3(size.x / Mathf.Max(bs.x, 1e-4f), size.y / Mathf.Max(bs.y, 1e-4f), size.z / Mathf.Max(bs.z, 1e-4f));
+            }
+            else
+            {
+                g = GameObject.CreatePrimitive(PrimitiveType.Cube); g.name = "Chunk"; g.layer = Layers.Loose;
+                g.transform.SetParent(transform, true); g.transform.SetPositionAndRotation(pos, Random.rotation); g.transform.localScale = size;
+                g.GetComponent<Renderer>().sharedMaterial = m;
+            }
             var rb = g.AddComponent<Rigidbody>(); rb.mass = 0.05f; rb.linearVelocity = vel; rb.angularVelocity = Random.insideUnitSphere * 12f;
             rb.interpolation = RigidbodyInterpolation.Interpolate; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             g.GetComponent<Collider>().sharedMaterial = new PhysicsMaterial { bounciness = 0.15f, dynamicFriction = 0.7f, staticFriction = 0.8f };
@@ -215,7 +233,12 @@ namespace Skywright
         /// <summary>柱身（朝外、带 UV）：flutes 道向里凹的竖槽；u 绕一圈 3 遍、v 每 25 cm 一遍（大理石镜像平铺），uOff 让每节纹理错开</summary>
         public static Mesh ColumnMesh(float R, float yTop, float yBot, int flutes, float depth, float uOff, bool capTop = false)
         {
+            // 11-27 用户：柱身上的“裂缝”要自然 —— 原来接缝环半径只比柱身小 6 mm，凹槽深 7 mm，环从每道凹槽里凸出来连成锯齿线。
+            //   现在鼓石上下沿做 3 mm 倒角（两节相接处自然是一道顺着凹槽的细缝，真实石柱就是这样），倒角上偶尔磕掉一小块（年头感）
             int per = 8, seg = flutes > 0 ? flutes * per : 64;
+            bool bevel = flutes > 0 && yTop - yBot > 0.02f; const float ch = 0.003f;
+            float[] ys = bevel ? new[] { yTop, yTop - ch, yBot + ch, yBot } : new[] { yTop, yBot };
+            int rows = ys.Length;
             var v = new System.Collections.Generic.List<Vector3>(); var n = new System.Collections.Generic.List<Vector3>(); var uv = new System.Collections.Generic.List<Vector2>(); var t = new System.Collections.Generic.List<int>();
             for (int i = 0; i <= seg; i++)
             {
@@ -225,21 +248,33 @@ namespace Skywright
                 var tan = new Vector3(-Mathf.Sin(a), 0, Mathf.Cos(a)); var tg = (tan * rr + dir * dr).normalized;
                 var nn = Vector3.Cross(tg, Vector3.up).normalized; if (Vector3.Dot(nn, dir) < 0) nn = -nn;
                 float u = uOff + 3f * i / seg;
-                v.Add(dir * rr + Vector3.up * yTop); n.Add(nn); uv.Add(new Vector2(u, yTop / 0.25f));
-                v.Add(dir * rr + Vector3.up * yBot); n.Add(nn); uv.Add(new Vector2(u, yBot / 0.25f));
+                int ii = i % seg;   // 首尾同一点：磕缺用同一个值，接缝处不裂开
+                for (int k = 0; k < rows; k++)
+                {
+                    float r2 = rr; var nk = nn;
+                    if (bevel && (k == 0 || k == rows - 1))
+                    {
+                        float chip = Mathf.Max(0f, Mathf.PerlinNoise(uOff * 7.1f + (k == 0 ? 0f : 50f), ii * 0.21f) - 0.62f) * 0.03f;   // 偶尔一块 1～5 mm 的磕缺
+                        r2 = rr - ch * 0.8f - chip;
+                        nk = (nn + Vector3.up * (k == 0 ? 0.9f : -0.9f)).normalized;
+                    }
+                    v.Add(dir * r2 + Vector3.up * ys[k]); n.Add(nk); uv.Add(new Vector2(u, ys[k] / 0.25f));
+                }
             }
             for (int i = 0; i < seg; i++)
-            {
-                int a = i * 2, b = (i + 1) * 2, c = (i + 1) * 2 + 1, d = i * 2 + 1;
-                if (Vector3.Dot(Vector3.Cross(v[b] - v[a], v[c] - v[a]), n[a]) < 0) t.AddRange(new[] { a, c, b, a, d, c }); else t.AddRange(new[] { a, b, c, a, c, d });
-            }
+                for (int k = 0; k < rows - 1; k++)
+                {
+                    int a = i * rows + k, b = (i + 1) * rows + k, c = (i + 1) * rows + k + 1, d = i * rows + k + 1;
+                    var nf = n[a] + n[d];
+                    if (Vector3.Dot(Vector3.Cross(v[b] - v[a], v[c] - v[a]), nf) < 0) t.AddRange(new[] { a, c, b, a, d, c }); else t.AddRange(new[] { a, b, c, a, c, d });
+                }
             if (capTop)
             {
                 // 顶面截面：沿凹槽轮廓的扇形封口，法线朝上，大理石按平面坐标贴（看得到石材截面）
                 int c0 = v.Count; v.Add(Vector3.up * yTop); n.Add(Vector3.up); uv.Add(new Vector2(0.5f, 0.5f));
                 for (int i = 0; i <= seg; i++)
                 {
-                    var p = v[i * 2]; v.Add(p); n.Add(Vector3.up); uv.Add(new Vector2(0.5f + p.x / 0.25f, 0.5f + p.z / 0.25f));
+                    var p = v[i * rows]; v.Add(p); n.Add(Vector3.up); uv.Add(new Vector2(0.5f + p.x / 0.25f, 0.5f + p.z / 0.25f));
                 }
                 for (int i = 0; i < seg; i++)
                 {

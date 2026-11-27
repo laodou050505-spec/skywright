@@ -42,6 +42,8 @@ namespace Skywright.EditorTools
             if (!File.Exists($"{UI}/tripo_logo_white.png")) { File.Copy("ArtSource/Brand/tripo_logo_h_800_white.png", $"{UI}/tripo_logo_white.png"); AssetDatabase.Refresh(); }
             art.tripoLogo = Tex($"{UI}/tripo_logo_white.png", false, true);
             art.footprint = Tex($"{UI}/footprint.png", false, true); art.globe = Tex($"{UI}/globe.png", false, true);
+            art.tutPinch = Tex($"{UI}/tut_pinch2.png", false, true); art.tutTwist = Tex($"{UI}/tut_twist.png", false, true);
+            art.tutDrop = Tex($"{UI}/tut_drop.png", false, true); art.tutTap = Tex($"{UI}/tut_tap.png", false, true); art.tutGoal = Tex($"{UI}/tut_goal.png", false, true);
             EditorUtility.SetDirty(art); AssetDatabase.SaveAssets();
             return $"字体 中 {art.fontZh.characterTable.Count} 字 / 英 {art.fontEn.characterTable.Count} 字；字标 {(bool)art.wordmarkZh}/{(bool)art.wordmarkEn}；标志 {(bool)art.tripoLogo}";
         }

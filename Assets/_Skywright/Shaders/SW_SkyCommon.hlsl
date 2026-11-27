@@ -12,4 +12,6 @@ float SW_HoleK(float2 p, float radius, float open)
     return length(p) / max(1e-4, radius * open * SW_Edge(a));
 }
 float SW_Hash(float n) { return frac(sin(n * 127.1) * 43758.5453); }
+// 一维折线噪声（-1..1）：整数点之间线性插值 → 分段拐折，像裂缝而不是平滑波浪
+float SW_VN(float x) { float i = floor(x), f = frac(x); return lerp(SW_Hash(i), SW_Hash(i + 1.0), f) * 2.0 - 1.0; }
 #endif
