@@ -110,7 +110,7 @@ namespace Skywright
             if (kb.hKey.wasPressedThisFrame) help = !help;
             if (kb.tabKey.wasPressedThisFrame) active = 1 - active;
 #if UNITY_EDITOR
-            if (kb.f8Key.wasPressedThisFrame && !jumping) StartCoroutine(JumpToEnding());   // 11-27 用户：想看结局但不好通关 → F8 直接看结局（只在编辑器）
+            if (kb.jKey.wasPressedThisFrame && !jumping) StartCoroutine(JumpToEnding());   // 11-27 用户：想看结局但不好通关 → J 直接看结局（只在编辑器；原来用 F8，Mac 上是播放键、会打开音乐软件）
 #endif
             if (!UIPointer.MouseOnUI) handDist = Mathf.Clamp(handDist + ms.scroll.ReadValue().y * 0.0005f, 0.2f, 1.2f);
             // 当前手：沿鼠标方向
@@ -130,7 +130,7 @@ namespace Skywright
 
 #if UNITY_EDITOR
         bool jumping;
-        /// <summary>F8：进第 12 关 → 机器人叠 6 块 → 直接判胜 → 破顶 → 小结局「天冠」（真实流程，只是跳过了“叠到目标”）</summary>
+        /// <summary>J：进第 12 关 → 机器人叠 6 块 → 直接判胜 → 破顶 → 小结局「天冠」（真实流程，只是跳过了“叠到目标”）</summary>
         System.Collections.IEnumerator JumpToEnding()
         {
             jumping = true;
@@ -159,7 +159,7 @@ namespace Skywright
             GUI.color = new Color(0, 0, 0, 0.45f); GUI.DrawTexture(bg, Texture2D.whiteTexture); GUI.color = Color.white;
             GUI.Label(new Rect(16, Screen.height - 70, 750, 20), "镜头：右键拖动 = 转头　W/A/S/D 走动（Shift 加速）　Space / Ctrl 升降　Backspace 回起点　H 隐藏说明", st);
             GUI.Label(new Rect(16, Screen.height - 50, 750, 20), "界面：鼠标指着按钮 = 高亮，左键单击 = 按下；退出要按住左键 1 秒", st);
-            GUI.Label(new Rect(16, Screen.height - 30, 890, 20), "玩法：鼠标 = 手，左键按住 = 捏；滚轮调手的远近；拧手腕 = Q/E（竖轴）、Z/C（前后）、R/F（左右），轻按一下转 90°；Tab 换手；F8 直接看结局", st);
+            GUI.Label(new Rect(16, Screen.height - 30, 890, 20), "玩法：鼠标 = 手，左键按住 = 捏；滚轮调手的远近；拧手腕 = Q/E（竖轴）、Z/C（前后）、R/F（左右），轻按一下转 90°；Tab 换手；J 直接看结局、B 重开本关、N 下一关", st);
         }
     }
 }

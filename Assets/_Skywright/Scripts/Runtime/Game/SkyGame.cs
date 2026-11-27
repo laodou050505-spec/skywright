@@ -367,15 +367,16 @@ namespace Skywright
             var lv = Level;
             GUI.Label(new Rect(12, 10, 900, 22), $"第 {levelIndex + 1} 关 {lv?.zh}  状态 {state}  进度 {Progress * 100:0}%  稳住 {hold:0.0}s  命 {LivesLeft}  已出 {spawner.spawned} 块  塔高 {tower.Height * 100:0.0}cm / {lv?.targetHeight * 100:0}cm  下沉 {tower.sunk * 100:0.0}cm");
             if (spawner.current) GUI.Label(new Rect(12, 30, 600, 22), $"当前块 {spawner.current.def.zh}·{PieceMats.Defs[spawner.current.mat].zh}  {spawner.current.state}  剩 {spawner.current.timer:0.0}s");
-            GUI.Label(new Rect(12, 50, 900, 22), "鼠标=手  左键=捏  Q/E R/F Z/C=转手  滚轮=远近  Tab=换手  右键拖=转头  F5=重开  F6=下一关");
+            GUI.Label(new Rect(12, 50, 900, 22), "鼠标=手  左键=捏  Q/E R/F Z/C=转手  滚轮=远近  Tab=换手  右键拖=转头  B=重开  N=下一关  J=看结局");
         }
 
         void LateUpdate()
         {
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb == null) return;
-            if (kb.f5Key.wasPressedThisFrame) StartLevel(levelIndex);
-            if (kb.f6Key.wasPressedThisFrame) StartLevel(levelIndex + 1);
+            // 11-27：Mac 上 F5～F9 默认是系统键（F8 = 播放音乐），按了游戏收不到 → 换成字母：B 重开本关、N 下一关（J 直达结局在 SimHands）
+            if (kb.bKey.wasPressedThisFrame) StartLevel(levelIndex);
+            if (kb.nKey.wasPressedThisFrame) StartLevel(levelIndex + 1);
         }
     }
 }
