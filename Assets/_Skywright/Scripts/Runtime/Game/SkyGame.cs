@@ -105,6 +105,8 @@ namespace Skywright
         public bool Paused { get; private set; }
 #if UNITY_EDITOR
         public void DebugSetState(GameState s) => SetState(s);
+        /// <summary>编辑器自检：用当前的塔直接走胜利流程（破顶 → 结算 / 结局），不必真的叠到目标</summary>
+        public void DebugWin() { if (state is GameState.Playing or GameState.Holding) StartCoroutine(Win()); }
 #endif
         public System.Action<bool> onPause;
         public bool CanPause => state is GameState.Playing or GameState.Holding;

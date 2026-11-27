@@ -14,6 +14,8 @@ namespace Skywright
     {
         public SkyGame game;
         public float holeRadius = 0.6f;   // 顶开的口子（用户：可以大一点）
+        public float holeScale = 1f;      // 结局：洞口再慢慢扩大（着色器半径、灰泥断面、光柱一起缩放）
+        Transform shaftT; float appliedScale = -1f;
         PropArt A => PropArt.I;
         Transform root;
         Material skyMat, occMat, crackMat, shaftMat, shockMat;
@@ -53,7 +55,7 @@ namespace Skywright
             plaster.gameObject.SetActive(false);
             // 天光：从洞口斜照到桌面的光柱
             shaftMat = A.Glow(A.beam, Color.clear, 1f); shaftMat.SetFloat("_Facing", 2f);
-            var sh = new GameObject("LightShaft"); sh.transform.SetParent(root, false);
+            var sh = new GameObject("LightShaft"); sh.transform.SetParent(root, false); shaftT = sh.transform;
             float down = g.ceiling - g.tableTop;
             sh.AddComponent<MeshFilter>().sharedMesh = Cone(R * 0.72f, R * 0.86f, down, 96);   // 比洞口窄：玩家站在光柱外面看它
             var sr = sh.AddComponent<MeshRenderer>(); sr.sharedMaterial = shaftMat; sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -249,8 +251,21 @@ namespace Skywright
         }
 
         /// <summary>章节天空：1～4 关晨光、5～8 关黄昏、9～12 关星夜（洞里的天空、天光颜色、环境反射）</summary>
+        /// <summary>结局（第 12 关登顶后）：洞里的星夜先暗下去 → 换成金色穹顶油画慢慢亮起 = 天亮了；天光换成暖金</summary>
+        public System.Collections.IEnumerator EndingDawn()
+        {
+            var dome = CoverArt.I ? CoverArt.I.domePainting : null; if (!dome) yield break;
+            float e0 = skyMat.GetFloat("_Exposure");
+            for (float k = 0; k < 1; k += Time.deltaTime / 1.4f) { skyMat.SetFloat("_Exposure", e0 * (1 - k * k)); yield return null; }
+            skyMat.SetTexture("_Dome", dome); skyMat.SetFloat("_UseDome", 1f); skyMat.SetFloat("_DomeR", 1.6f);
+            shaftTint = new Color(1.45f, 1.12f, 0.70f);
+            for (float k = 0; k < 1; k += Time.deltaTime / 2.6f) { skyMat.SetFloat("_Exposure", 1.15f * Mathf.SmoothStep(0, 1, k)); yield return null; }
+            skyMat.SetFloat("_Exposure", 1.15f);
+        }
+
         public void ApplyChapterSky()
         {
+            skyMat.SetFloat("_UseDome", 0f); holeScale = 1f;   // 结局用过的穹顶油画 / 扩大的洞口：下一关复原
             int ch = Mathf.Clamp(game.levelIndex / 4, 0, 2);
             var sky = ch == 0 ? A.skyDawn : ch == 1 ? A.skyDusk : A.skyNight;
             skyMat.SetTexture("_Sky", sky); skyMat.SetFloat("_Exposure", ch == 2 ? 1.25f : 1.0f);
@@ -355,7 +370,13 @@ namespace Skywright
             crackMat.SetFloat("_Pre", pre);
             bool show = eo > 0.02f;
             if (plaster.gameObject.activeSelf != show) plaster.gameObject.SetActive(show);
-            if (show) plaster.localScale = new Vector3(eo, 1, eo);
+            if (show) plaster.localScale = new Vector3(eo * holeScale, 1, eo * holeScale);
+            if (!Mathf.Approximately(appliedScale, holeScale))
+            {
+                appliedScale = holeScale;
+                foreach (var m in new[] { skyMat, occMat, crackMat }) m.SetFloat("_Radius", holeRadius * holeScale);
+                if (shaftT) shaftT.localScale = new Vector3(holeScale, 1, holeScale);
+            }
             shaftMat.SetColor("_Color", new Color(shaftTint.r, shaftTint.g, shaftTint.b, 0.16f) * shaftK * (0.9f + 0.1f * Mathf.Sin(Time.time * 0.7f)));
             var fe = fallMotes.emission; fe.rateOverTime = broken ? 10f * shaftK : 0;
             // 桌面冲击波：0.8 秒扩到 0.9 m 并淡出

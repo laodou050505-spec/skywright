@@ -58,6 +58,17 @@ namespace Skywright
                     skyMat.SetFloat("_Exposure", 1.12f); skyMat.SetColor("_EdgeColor", new Color(0.9f, 0.62f, 0.3f, 1f));
                 }
                 Plane(holeRoot, "Sky", skyMat, R * 1.5f, 0f);
+                // 11-26 晚：通关（结局「天冠」之后）封面破洞边上一直留着这圈十二枚金太阳
+                if (GameFlow.Cleared >= Levels.All.Count)
+                {
+                    var cm = new Material(UIKit.Gold) { name = "SW_CrownSun" }; cm.EnableKeyword("_EMISSION"); cm.SetColor("_EmissionColor", new Color(0.9f, 0.55f, 0.2f)); cm.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                    for (int i = 0; i < 12; i++)
+                    {
+                        float a = i * 30f * Mathf.Deg2Rad, ringR = R * SkyBreak.Edge(a) + 0.09f;
+                        var sg = UIKit.Sun(holeRoot, "CrownSun" + (i + 1), new Vector3(Mathf.Cos(a) * ringR, -0.03f, Mathf.Sin(a) * ringR), 0.03f, 0.005f, cm);
+                        if (sg) sg.transform.localRotation = Quaternion.Euler(90f, 0, 0);   // 平贴天花板、朝下
+                    }
+                }
                 // 天花板遮挡圈（只写深度，和游戏破顶同一个）：洞外画什么都被挡住，头显里看到的是真实天花板。
                 // 11-26 以前封面漏了它 → 洞口那圈灰泥墙从天花板后面透出来，像贴纸
                 occMat = new Material(A.ceilingOccluder); occMat.SetFloat("_Radius", R); occMat.SetFloat("_Open", 1f);
@@ -180,8 +191,11 @@ namespace Skywright
                 var tb = Tablet.Custom(HitPoint(st), new Vector2(st.mesh.bounds.size.x, st.mesh.bounds.size.y), acts[i]); st.tablet = tb;
                 if (i == 1) { endless = st; tb.locked = endlessLocked; }
             }
+            // 11-26 晚：通关后封印的位置嵌一枚金太阳（十二层的天冠印记）——字本来就给封印留了位置，空着会显得不居中；
+            //   第一次通关回到封面：封印还在，升好后抖、脱落、露出金太阳（BreakSeal），只播一次
+            bool breakNow = !endlessLocked && PlayerPrefs.GetInt("sw_seal_broken", 0) == 0;
             // 铜月桂封印：贴在“无尽”立面右侧（字往左偏了 18 mm 让出位置）
-            if (endless && endlessLocked && art.seal != null)
+            if (endless && (endlessLocked || breakNow) && art.seal != null)
             {
                 var b = endless.mesh.bounds;
                 var seal = new GameObject("Seal").transform; seal.SetParent(endless.body, false);
@@ -194,9 +208,22 @@ namespace Skywright
                 endless.seal = seal;
                 endless.SendMessage("ApplyLang");   // 按当前语言把封印放到字旁边
                 endless.tablet.onLockedPress = () => endless.Wobble();
-                var hint = UIKit.Text(endless.transform, "通关第十二关后开启", new Vector3(0, -0.014f, b.max.z + 0.002f), 0.0115f, 0.24f);
-                hint.transform.localRotation = Quaternion.Euler(0, 180f, 0);   // 石件正面朝 +z：字转过来，不然从正面看是镜像
-                endless.hint = hint;
+                if (endlessLocked)
+                {
+                    var hint = UIKit.Text(endless.transform, "通关第十二关后开启", new Vector3(0, -0.014f, b.max.z + 0.002f), 0.0115f, 0.24f);
+                    hint.transform.localRotation = Quaternion.Euler(0, 180f, 0);   // 石件正面朝 +z：字转过来，不然从正面看是镜像
+                    endless.hint = hint;
+                }
+                else endless.tablet.locked = true;   // 碎封印的过程中先锁着
+            }
+            if (endless && !endlessLocked)
+            {
+                var b = endless.mesh.bounds;
+                var mm = new Material(UIKit.Gold) { name = "SW_SealSun" }; mm.EnableKeyword("_EMISSION"); mm.SetColor("_EmissionColor", new Color(0.45f, 0.27f, 0.09f)); mm.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                var sunGo = UIKit.Sun(endless.body, "SunMark", new Vector3(b.min.x + 0.0032f + 0.045f, b.center.y - 0.001f, b.max.z - 0.0032f + 0.0012f), 0.0165f, 0.0022f, mm);
+                endless.mark = sunGo ? sunGo.transform : null;
+                endless.SendMessage("ApplyLang");
+                if (breakNow) endless.StartCoroutine(endless.BreakSeal());
             }
             // 退出：右下单独一块小碎石；注视 + 捏住 1 秒
             var q = Stone("Quit", art.quitZh, art.quitEn, P(0.40f, 0.26f, 0.02f), -10f, 6f);
@@ -235,7 +262,7 @@ namespace Skywright
     public class CoverStone : MonoBehaviour
     {
         public CoverArt.Piece zh, en;
-        public Tablet tablet; public Transform body, seal; public LocText hint;
+        public Tablet tablet; public Transform body, seal, mark; public LocText hint;   // mark：通关后封印位置的金太阳
         public Mesh mesh => mf.sharedMesh;
         public float faceInset;                  // 台阶类：立面在踏步边后 3.2 mm
         public float FaceZ => mesh.bounds.max.z - faceInset;
@@ -262,8 +289,62 @@ namespace Skywright
             if (mf && p != null) { mf.sharedMesh = p.mesh; mr.sharedMaterials = p.mats; }
             // 封印跟着字走（字 + 封印成组居中，中英字宽不同）。石件正面朝玩家：阅读方向向右 = 本地 −x
             if (seal && p != null && p.sealX > -900f) { var lp = seal.localPosition; lp.x = -p.sealX; seal.localPosition = lp; }
+            if (mark && p != null && p.sealX > -900f) { var lp = mark.localPosition; lp.x = -p.sealX; mark.localPosition = lp; }
         }
         public void Wobble() { wobble = 1f; }
+
+        /// <summary>碎封印（第一次通关后回到封面）：预告（越抖越厉害 1.4 秒）→ “当”一声脱落、往前翻落 → 露出金太阳、解锁 → 落地后缩小消失</summary>
+        public System.Collections.IEnumerator BreakSeal()
+        {
+            Debug.Log("[SW] 碎封印：开始 seal=" + (seal != null));
+            if (!seal) yield break;
+            yield return new WaitForSeconds(2.8f);   // 等巨神和页面升好、玩家看清楚
+            Debug.Log("[SW] 碎封印：开始抖 seal=" + (seal != null) + " active=" + gameObject.activeInHierarchy);
+            for (float k = 0; k < 1 && seal; k += Time.deltaTime / 1.4f) { wobble = 0.2f + 0.9f * k * k; yield return null; }
+            if (!seal) yield break;
+            Debug.Log("[SW] 碎封印：脱落");
+            Sfx.Play("hit_brass", seal.position, 0.75f, 0.72f);
+            var w = seal; seal = null; wobble = 0f;
+            // 先像从石面上剥下来：以封印底边为轴往前翻开 35°（0.5 秒），边翻边掉一撮铜绿碎屑；然后才交给物理掉下去
+            var A = PropArt.I;
+            if (A)
+            {
+                var ps = Scenery.MakeParticles("SealDust", transform, A.Glow(A.spark ? A.spark : A.mist, new Color(0.55f, 0.72f, 0.55f, 0.8f), 0.6f), 40);
+                ps.transform.position = w.position;
+                var m = ps.main; m.simulationSpace = ParticleSystemSimulationSpace.World; m.loop = false; m.duration = 0.4f; m.gravityModifier = 0.25f;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.2f); m.startSize = new ParticleSystem.MinMaxCurve(0.0015f, 0.004f); m.startSpeed = new ParticleSystem.MinMaxCurve(0.03f, 0.09f);
+                var em = ps.emission; em.rateOverTime = 0; em.SetBursts(new[] { new ParticleSystem.Burst(0f, 26) });
+                var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = 0.018f;
+                Scenery.FadeInOut(ps, 0.2f);
+                ps.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard; ps.Play();
+                Destroy(ps.gameObject, 2f);
+            }
+            var hinge = w.position + w.rotation * Vector3.down * 0.019f;   // 底边（封印直径 40 mm）
+            var axis = w.rotation * Vector3.right; var p0 = w.position; var r0 = w.rotation;
+            for (float k = 0; k < 1; k += Time.deltaTime / 0.5f)
+            {
+                float a = -35f * k * k;   // 越翻越快
+                var q = Quaternion.AngleAxis(a, axis);
+                w.SetPositionAndRotation(hinge + q * (p0 - hinge), q * r0);
+                yield return null;
+            }
+            w.SetParent(transform.parent, true);
+            w.gameObject.AddComponent<BoxCollider>();
+            var rb = w.gameObject.AddComponent<Rigidbody>(); rb.mass = 0.15f;
+            rb.linearVelocity = transform.forward * 0.12f + Vector3.up * 0.04f; rb.angularVelocity = axis * -3f + new Vector3(0, 0.6f, 0);
+            if (tablet) tablet.locked = false;
+            PlayerPrefs.SetInt("sw_seal_broken", 1); PlayerPrefs.Save();
+            yield return new WaitForSeconds(0.15f);
+            if (mark) Sfx.Play("spell_cast", mark.position, 0.45f, 1.1f);   // 金太阳露出来：轻轻一声
+            baseGlow = 0.5f;
+            for (float k = 0; k < 1; k += Time.deltaTime / 1.6f) { baseGlow = Mathf.Lerp(0.5f, 0f, k); yield return null; }
+            baseGlow = 0f;
+            yield return new WaitForSeconds(0.6f);
+            if (!w) yield break;
+            var s0 = w.localScale;
+            for (float k = 0; k < 1 && w; k += Time.deltaTime / 0.6f) { w.localScale = s0 * (1 - k * k); yield return null; }
+            if (w) Destroy(w.gameObject);
+        }
 
         void Update()
         {

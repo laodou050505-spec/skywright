@@ -100,7 +100,7 @@ namespace Skywright
             ["目标"] = "The goal",
             ["一块块叠高，直到罗马柱标尺长到顶\n塔稳住 3 秒，就会顶破天花板"] = "Stack until the column gauge is complete\nHold steady for 3 seconds\nand the tower breaks the ceiling",
             ["累了就歇一歇"] = "Take a break",
-            ["捏一下火盆旁的“暂停”石，\n时间会停下来，塔也不会倒"] = "Pinch the PAUSE stone by the braziers -\ntime stops and the tower stays put",
+            ["伸出食指，戳一下右前方的“暂停”石，\n时间会停下来，塔也不会倒"] = "Tap the PAUSE stone on your right\nwith one finger - time stops, the tower stays put",
         };
     }
 }

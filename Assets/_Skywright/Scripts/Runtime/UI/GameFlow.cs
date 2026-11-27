@@ -11,7 +11,7 @@ using UnityEngine;
 namespace Skywright
 {
     [DefaultExecutionOrder(50)]
-    public class GameFlow : MonoBehaviour
+    public partial class GameFlow : MonoBehaviour
     {
         public SkyGame game;
         enum Page { None, Stand, Title, Select, Settings, Result, Endless, Pause }
@@ -22,7 +22,7 @@ namespace Skywright
         CoverStage cover;      // 封面背景：擎天巨神 + 天花板破洞（菜单页一直在，开局沉下去）
         GameSceneToggle scene; // 游戏场景（井口、火盆、标尺、云口、天花板云气）：只在局内出现，和封面错开
         float resultTimer = -1, lostHands, sitWarn;
-        LocText handHint; Transform handHintT, sitHintT;
+        LocText handHint; Transform handHintT, sitHintT; float handHintK, sitHintK;
         public static int Cleared { get => PlayerPrefs.GetInt("sw_cleared", 0); set { PlayerPrefs.SetInt("sw_cleared", Mathf.Max(Cleared, value)); PlayerPrefs.Save(); } }
         public bool InEndless { get; private set; }
         public int endlessStage, endlessScore, endlessFallen;
@@ -381,10 +381,11 @@ namespace Skywright
                 bestText = UIKit.Carved(sc.transform, "最高", StoneUI.OnFace(sc, 0.23f, 0.115f, 0.062f, 0.0006f), 0.015f, 0.2f);
                 sc.gameObject.SetActive(false);
             }
+            // 两句跟随提示（11-26 晚：原来是空中的平面字 → 刻在小名牌上，有实物载体；出现 / 消失缓缓缩放，不瞬间切换）
             handHintT = new GameObject("HandHint").transform; handHintT.SetParent(root, false);
-            handHint = UIKit.Text(handHintT, "把手抬到眼前", Vector3.zero, 0.02f, 0.3f); handHintT.gameObject.SetActive(false);
+            handHint = HintPlate(handHintT, "把手抬到眼前", 0.017f); handHintT.gameObject.SetActive(false);
             sitHintT = new GameObject("SitHint").transform; sitHintT.SetParent(root, false);
-            UIKit.Text(sitHintT, "坐着也能玩，站起来手更容易够到", Vector3.zero, 0.014f, 0.34f); sitHintT.gameObject.SetActive(false);
+            HintPlate(sitHintT, "坐着也能玩，站起来手更容易够到", 0.0118f); sitHintT.gameObject.SetActive(false);
             hud.gameObject.SetActive(false);
         }
 
@@ -426,6 +427,7 @@ namespace Skywright
             bool hadTut = tutorial; if (tutorial) tutorial.Stop();
             if (!InEndless && game.levelIndex == 0) { var tp = P(-0.27f, 0.0f, -0.20f); tutorial = Tutorial.Begin(game, this, root, tp, FaceYaw(tp, 12f, -14f), hadTut ? 0.75f : 0f); }
             Sfx.Music(InEndless ? "music_endless" : "music_play", 0.7f);
+            RestoreMouth();
         }
 
         void OnState(GameState s)
@@ -439,9 +441,14 @@ namespace Skywright
                     Sfx.Play2D("endless_layer", 0.8f);
                     StartCoroutine(NextEndless());
                 }
-                else { if (game.levelIndex + 1 > Cleared) Cleared = game.levelIndex + 1; resultTimer = 4.5f; }
+                else
+                {
+                    if (game.levelIndex + 1 > Cleared) Cleared = game.levelIndex + 1;
+                    if (game.levelIndex >= Levels.All.Count - 1) StartCoroutine(Ending());   // 第 12 关：小结局「天冠」（GameFlow.Ending.cs）
+                    else { resultTimer = 4.5f; Sfx.Music("music_play", 0.55f); }   // 结算：同一首曲子压低，让位给胜利音（不换曲）
+                }
             }
-            if (s == GameState.Lost) { if (InEndless) { endlessFallen += game.tower.fallenCount; SaveScore(); } resultTimer = 1.8f; }
+            if (s == GameState.Lost) { if (InEndless) { endlessFallen += game.tower.fallenCount; SaveScore(); } resultTimer = 1.8f; Sfx.Music(InEndless ? "music_endless" : "music_play", 0.35f); }   // 塔倒了：音乐压低、安静下来
         }
 
         IEnumerator NextEndless() { yield return new WaitForSeconds(5f); if (InEndless && game.state == GameState.Won) game.StartEndless(endlessStage, endlessFallen); }
@@ -458,22 +465,36 @@ namespace Skywright
             var inp = game.input;
             bool lost = playing && inp && !inp.hands[0].tracked && !inp.hands[1].tracked && !HandInput.Sim;
             lostHands = lost ? lostHands + dt : 0;
-            Follow(handHintT, lostHands > 2.5f, 0.55f, -0.12f);
+            Follow(handHintT, lostHands > 2.5f, 0.55f, -0.12f, ref handHintK);
             // 头太低（坐着）：温和提醒 5 秒，不拦着玩
             float head = game.head ? game.head.transform.position.y : 1.6f;
             if (playing && head < 1.35f && !HandInput.Sim) sitWarn += dt; else sitWarn = Mathf.Max(0, sitWarn - dt);
-            Follow(sitHintT, sitWarn > 3f && sitWarn < 8f, 0.7f, -0.2f);
+            Follow(sitHintT, sitWarn > 3f && sitWarn < 8f, 0.7f, -0.2f, ref sitHintK);
         }
 
-        void Follow(Transform t, bool on, float dist, float down)
+        /// <summary>跟随提示的载体：一块缩小的空白名牌（中心在父物体原点），刻字</summary>
+        LocText HintPlate(Transform parent, string zh, float size)
+        {
+            const float S = 0.75f;
+            var plate = StoneUI.Stone(parent, "plate", "ui_plate", parent.position, parent.rotation, S);
+            if (!plate) return UIKit.Text(parent, zh, Vector3.zero, size, 0.3f);
+            plate.transform.localPosition = new Vector3(0, -0.036f * S, 0); plate.transform.localRotation = Quaternion.identity;
+            return UIKit.Carved(plate.transform, zh, StoneUI.OnFace(plate, 0.29f, 0.145f, 0.036f, 0.0006f), size, 0.26f);
+        }
+
+        void Follow(Transform t, bool on, float dist, float down, ref float k)
         {
             if (!t) return;
-            if (t.gameObject.activeSelf != on) t.gameObject.SetActive(on);
-            if (!on || !game.head) return;
+            k = Mathf.MoveTowards(k, on ? 1f : 0f, Time.unscaledDeltaTime / 0.35f);
+            bool vis = k > 0.001f;
+            if (t.gameObject.activeSelf != vis) t.gameObject.SetActive(vis);
+            if (!vis || !game.head) return;
             var cam = game.head.transform; var f = cam.forward; f.y = 0; f.Normalize();
             var want = cam.position + f * dist + Vector3.up * down;
+            if (k < 0.05f && on) t.position = want;   // 刚出现：直接放到位，再缓缓长出来
             t.position = Vector3.Lerp(t.position, want, 1 - Mathf.Exp(-Time.deltaTime * 3f));
-            t.rotation = Quaternion.LookRotation(t.position - cam.position, Vector3.up);
+            t.rotation = Quaternion.LookRotation(cam.position - t.position, Vector3.up);   // 石件正面（+z）朝玩家
+            float e = k * k * (3 - 2 * k); t.localScale = Vector3.one * Mathf.Max(0.001f, e);
         }
 
         // ───────── 结算（11-26 重做：刻字残碑 + 台阶，和封面同一套；不再用褐色圆盘和飘在空中的字）─────────

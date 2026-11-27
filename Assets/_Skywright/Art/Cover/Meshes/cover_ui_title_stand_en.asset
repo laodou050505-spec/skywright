@@ -6,7 +6,7 @@ Mesh:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: cover_ui_title_stand_en
+  m_Name: SW_Cover_cover_ui_title_stand_en
   serializedVersion: 12
   m_SubMeshes:
   - serializedVersion: 2

@@ -361,6 +361,18 @@ MonoBehaviour:
     - {fileID: 2100000, guid: 69b0caccf5df742c1bdef60a43881b49, type: 2}
     - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
     sealX: -999
+  - name: cover_ui_title_ending_en
+    mesh: {fileID: 4300000, guid: 97e0b50cacd454675921ac975db6abfe, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 5a3581894bd8340af9c04f150879960a, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
+  - name: cover_ui_title_ending_zh
+    mesh: {fileID: 4300000, guid: 508188000b6724656aa9a437884231de, type: 2}
+    mats:
+    - {fileID: 2100000, guid: 0217b2a0a050c4f4eb426df315f78136, type: 2}
+    - {fileID: 2100000, guid: 79892cd37b55c499bb0b2df697e3890e, type: 2}
+    sealX: -999
   - name: cover_ui_title_heroes_en
     mesh: {fileID: 4300000, guid: 418679e7cf4f84cc3bd62e61dd5ed465, type: 2}
     mats:

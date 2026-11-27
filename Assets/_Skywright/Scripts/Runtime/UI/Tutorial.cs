@@ -51,12 +51,13 @@ namespace Skywright
             ("对准井口", "把石块拿到井口正上方\n塔顶会出现金色的落点"),
             ("放下", "张开手指，石块落到落点上\n在井口外松手，石块会停在半空，\n可以换个手势再捏"),
             ("目标", "一块块叠高，直到罗马柱标尺长到顶\n塔稳住 3 秒，就会顶破天花板"),
-            ("累了就歇一歇", "捏一下火盆旁的“暂停”石，\n时间会停下来，塔也不会倒"),
+            ("累了就歇一歇", "伸出食指，戳一下右前方的“暂停”石，\n时间会停下来，塔也不会倒"),
         };
 
         void Go(int s)
         {
             step = s; stepT = 0; snapped = false;
+            if (flow) flow.HighlightPause(s == 5);   // 讲到暂停：暂停石金字常亮，玩家顺着找到它
             Debug.Log($"[SW] 教学第 {s + 1} 步");
             if (s >= Steps.Length) { StartCoroutine(Finish()); return; }
             StartCoroutine(Swap(Steps[s].t, Steps[s].b));
@@ -86,7 +87,7 @@ namespace Skywright
 
         IEnumerator Finish()
         {
-            step = 99; ShowGhost(false);
+            step = 99; ShowGhost(false); if (flow) flow.HighlightPause(false);
             yield return Rise(false);
             Destroy(gameObject);
         }
