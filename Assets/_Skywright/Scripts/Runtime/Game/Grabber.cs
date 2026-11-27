@@ -1,7 +1,9 @@
-// 直接抓取（方案第 4 节；11-26 用户改为两轴旋转）：
-//   · 捏住碎块 → 位置 1:1 跟手；角度只认两根轴：竖轴（像拧桌上的旋钮）、横轴（玩家→井口方向，像拧门把手），
-//     每次抓起时先转过 axisLock 的那根轴生效，另一根不理；
-//   · 角度 90° 一档：档位附近只微微跟手，过了一半吸到下一档，换档“咔”一声；松手一定落在整档上；
+// 直接抓取（方案第 4 节；11-26 两轴 → 11-27 用户改为三轴，且转完一根轴的一档可以接着转另一根）：
+//   · 捏住碎块 → 位置 1:1 跟手；角度只认三根轴：竖轴（像拧桌上的旋钮）、视线横轴（玩家→井口方向，像拧门把手）、
+//     左右横轴（手腕上下翻，像翻书页）；先转过 axisLock 的那根轴生效，其他两根暂时不理；
+//   · 11-27 用户：人手不可能正好转 90° → 棘轮：手腕往一个方向转一点（rotTrigger，约 25°）碎块就自己平滑转满 90°、“咔”一声；
+//     再拧 25° 再转 90°；手腕回正是空转（不会把碎块转回去）→ x 转 90°、回正、再拧 y 就是接着转 y 90°；
+//     没到 25° 时碎块微微跟手偏一点（最多约 9°，看得出在响应），没触发就松手 → 回到原来的整档；松手一定落在整档上；
 //   · 在井口正上方张开手指 → 对缝吸附后物理落下；别处松手 / 防粘连松手 / 手跟丢 → 悬停原地（棘轮式转大角度）；
 //   · 拿在井口上方时：井口铜环亮 + 塔顶显示落点投影。
 using UnityEngine;
@@ -21,7 +23,9 @@ namespace Skywright
             public Piece piece; public Vector3 offPos; public Quaternion offRot; public bool snapped;
             // 两轴旋转
             public Quaternion baseRot, from, hand0, handPrev; public Vector3 off0, axisH;
-            public float yaw, roll, blend; public int axis = -1, step;   // axis：-1 未定 / 0 竖轴 / 1 横轴
+            public float yaw, roll, pitch, blend; public int axis = -1, step;   // axis / step：正在转的那根轴（-1 没有）和方向（±1）
+            public float animT; public float[] slack = new float[3];             // animT：自动转 90° 的进度；slack：手腕回正时要先“空转”掉的角度（棘轮）
+            public Vector3 axisP;                                                // 左右横轴（塔格子的水平轴，和视线横轴垂直）
         }
         /// <summary>机器人打关用：角度完全跟手（它测的是关卡本身能不能过）</summary>
         public static bool freeRotate;
@@ -114,12 +118,13 @@ namespace Skywright
             g.baseRot = SnapRot(best.transform.rotation, tower.Frame, out _);
             g.from = best.transform.rotation; g.blend = 0;
             g.hand0 = g.handPrev = h.rot; g.off0 = best.transform.position - h.pinchPoint;
-            g.yaw = g.roll = 0; g.axis = -1; g.step = 0;
+            g.yaw = g.roll = g.pitch = 0; g.axis = -1; g.step = 0; g.animT = 0; g.slack[0] = g.slack[1] = g.slack[2] = 0;
             // 横轴 = 塔格子的水平轴里最接近玩家视线水平朝向的那根（碎块常在头正前下方，“头 → 碎块”的水平分量太小不可靠）
             var fwd = Camera.main ? Camera.main.transform.forward : Vector3.forward; fwd.y = 0;
             if (fwd.sqrMagnitude < 1e-4f) fwd = Camera.main ? Camera.main.transform.up : Vector3.forward; fwd.y = 0;   // 正低头看时用头顶方向
             var fx = tower.Frame * Vector3.right; var fz = tower.Frame * Vector3.forward;
             g.axisH = Mathf.Abs(Vector3.Dot(fwd, fx)) > Mathf.Abs(Vector3.Dot(fwd, fz)) ? fx * Mathf.Sign(Vector3.Dot(fwd, fx)) : fz * Mathf.Sign(Vector3.Dot(fwd, fz));
+            g.axisP = Vector3.Cross(Vector3.up, g.axisH).normalized;   // 玩家的左右方向（也是塔格子的水平轴）
             best.SetFree(PieceState.Held);
             onGrabbed?.Invoke(best);
         }
@@ -141,10 +146,12 @@ namespace Skywright
             return step * 90f + Mathf.Sign(r) * 45f * k;
         }
 
-        Quaternion AxisRot(Grip g, float ang) => g.axis switch
+        Quaternion AxisRot(Grip g, float ang) => AxisRotOn(g, g.axis, ang);
+        static Quaternion AxisRotOn(Grip g, int axis, float ang) => axis switch
         {
             0 => Quaternion.AngleAxis(ang, Vector3.up),
             1 => Quaternion.AngleAxis(ang, g.axisH),
+            2 => Quaternion.AngleAxis(ang, g.axisP),
             _ => Quaternion.identity,
         };
 
@@ -165,26 +172,65 @@ namespace Skywright
             p.transform.SetPositionAndRotation(pos, rot);
         }
 
-        void FollowTwoAxis(Grip g, Hand h, Piece p)
+        static float Acc(Grip g, int axis) => axis == 0 ? g.yaw : axis == 1 ? g.roll : axis == 2 ? g.pitch : 0f;
+        static void SetAcc(Grip g, int axis, float v) { if (axis == 0) g.yaw = v; else if (axis == 1) g.roll = v; else g.pitch = v; }
+        const float AnimSec = 0.18f, LeadK = 0.35f;
+
+        /// <summary>把正在转的 90° 并进碎块的基准朝向（以捏合点为支点）</summary>
+        void Commit(Grip g)
         {
-            // 手这一帧相对上一帧转了多少（分解到竖轴 / 横轴，累加成连续角度，可超过 180°）
+            if (g.axis < 0) return;
+            var C = AxisRot(g, g.step * 90f);
+            g.baseRot = C * g.baseRot; g.off0 = C * g.off0;
+            g.axis = -1; g.step = 0; g.animT = 0;
+        }
+
+        void FollowTwoAxis(Grip g, Hand h, Piece p)   // （名字沿用，现在是三轴棘轮）
+        {
+            // 手这一帧相对上一帧转了多少，分解到三根轴；先抵掉棘轮的“空转”余量（手腕回正），剩下的才累加
             var dq = h.rot * Quaternion.Inverse(g.handPrev); g.handPrev = h.rot;
-            g.yaw += Twist(dq, Vector3.up);
-            g.roll += Twist(dq, g.axisH);
-            if (g.axis < 0)
+            var axes = new[] { Vector3.up, g.axisH, g.axisP };
+            for (int k = 0; k < 3; k++)
             {
-                if (Mathf.Max(Mathf.Abs(g.yaw), Mathf.Abs(g.roll)) > T.axisLock) g.axis = Mathf.Abs(g.yaw) >= Mathf.Abs(g.roll) ? 0 : 1;
+                float d = Twist(dq, axes[k]);
+                float sl = g.slack[k];
+                if (sl != 0f && Mathf.Sign(d) != Mathf.Sign(sl))
+                {
+                    float left = sl + d;                                    // 往回转：先吃掉余量
+                    if (Mathf.Sign(left) == Mathf.Sign(sl)) { g.slack[k] = left; d = 0f; }
+                    else { g.slack[k] = 0f; d = left; }
+                }
+                if (g.axis < 0) SetAcc(g, k, Acc(g, k) + d);
+                else if (k != g.axis) SetAcc(g, k, 0f);                      // 自动转的时候别的轴不攒
             }
-            else if (g.step == 0 && Mathf.Abs(g.axis == 0 ? g.yaw : g.roll) < T.axisLock * 0.4f)
+            if (g.axis >= 0)
             {
-                // 转回原位附近：允许换另一根轴
-                if (Mathf.Abs(g.axis == 0 ? g.roll : g.yaw) > T.axisLock) { g.axis = 1 - g.axis; }
+                // 正在自动转 90°（0.18 秒，缓起缓停）；转完并进基准朝向，可以接着转任意一根轴
+                g.animT = Mathf.Min(1f, g.animT + Time.deltaTime / AnimSec);
+                if (g.animT >= 1f) Commit(g);
             }
-            float raw = g.axis == 0 ? g.yaw : g.axis == 1 ? g.roll : 0;
-            float shown = Detent(raw, out int step);
-            if (g.axis >= 0 && step != g.step) onSnapClick?.Invoke(p);
-            g.step = step;
-            var R = AxisRot(g, shown);
+            else
+            {
+                // 哪根轴转得明显最多（≥ 25°，且是另外两根的 1.6 倍）就触发那根
+                int best = 0; float bv = 0f, second = 0f;
+                for (int k = 0; k < 3; k++) { float v = Mathf.Abs(Acc(g, k)); if (v > bv) { second = bv; bv = v; best = k; } else if (v > second) second = v; }
+                if (bv >= T.rotTrigger && bv >= second * 1.6f)
+                {
+                    float dir = Mathf.Sign(Acc(g, best));
+                    g.axis = best; g.step = (int)dir; g.animT = 0f;
+                    g.slack[best] += Acc(g, best);                          // 拧过去的这一下，回正时空转
+                    g.yaw = g.roll = g.pitch = 0f;
+                    onSnapClick?.Invoke(p);
+                }
+            }
+            Quaternion R;
+            if (g.axis >= 0) { float e = g.animT * g.animT * (3 - 2 * g.animT); R = AxisRot(g, g.step * 90f * e); }
+            else
+            {
+                // 还没触发：最明显的那根轴微微跟手（最多约 9°），看得出在响应
+                int lead = 0; float lv = 0f; for (int k = 0; k < 3; k++) if (Mathf.Abs(Acc(g, k)) > Mathf.Abs(lv)) { lv = Acc(g, k); lead = k; }
+                R = AxisRotOn(g, lead, Mathf.Clamp(lv, -T.rotTrigger, T.rotTrigger) * LeadK);
+            }
             var rot = R * g.baseRot;
             if (g.blend < 1) { g.blend = Mathf.Min(1, g.blend + Time.deltaTime / 0.12f); rot = Quaternion.Slerp(g.from, rot, g.blend * g.blend * (3 - 2 * g.blend)); }
             // 以捏合点为支点
@@ -198,10 +244,10 @@ namespace Skywright
             if (!p) return;
             if (!freeRotate)
             {
-                // 两轴模式：松手一定落在整档上（以捏合点为支点转到整档）
-                var R = AxisRot(g, g.step * 90f);
-                var pinch = p.transform.position - AxisRot(g, Detent(g.axis == 0 ? g.yaw : g.axis == 1 ? g.roll : 0, out _)) * g.off0;
-                p.transform.SetPositionAndRotation(pinch + R * g.off0, R * g.baseRot);
+                // 三轴棘轮：松手一定落在整档上（正在自动转的就转完；只是微微跟手的就回到原来的整档；以捏合点为支点）
+                var pinch = p.transform.position - (p.transform.rotation * Quaternion.Inverse(g.baseRot)) * g.off0;
+                if (g.axis >= 0) Commit(g);
+                p.transform.SetPositionAndRotation(pinch + g.off0, g.baseRot);
             }
             bool canLand = Landing(p, out var landPos, out _, out bool overlapped);
             bool drop = kind == ReleaseKind.Open && canLand;

@@ -319,15 +319,20 @@ namespace Skywright
 
         /// <summary>局内的暂停页 / 结算页摆在同一个位置：玩家右前方、火盆和标尺的前面（火盆在右 0.25～0.38 前 −0.14，标尺在右 0.30 前 −0.04）。
         /// 台阶从近处往塔的方向一级级升，最常用的在最下最近；残碑立在最上面</summary>
+        // 11-27 用户（图 2）：结算残碑插进标尺罗马柱、最上一级台阶插进破顶巨柱 → 整组往右前方挪：
+        //   台阶左缘离巨柱轴 ≥ 27 cm（巨柱半径 16.7 cm），残碑背面离标尺柱（右 0.30、前 −0.04、半径 3.5 cm）≥ 6 cm；结局页也用这一组
+        internal Vector3 StackStep(int i) { float[] dx = { 0f, 0.01f, -0.006f }; return P(0.27f + dx[Mathf.Clamp(i, 0, 2)], 0.26f + 0.08f * i, -0.40f + 0.06f * i); }
+        internal static readonly float[] StackYaw = { -2f, 1.5f, -1f };
+        internal Vector3 StackTitle(int n) => P(0.28f, 0.30f + 0.08f * n, -0.42f + 0.06f * n);
+
         CoverStone InGameStack(string title, (string key, System.Action act)[] acts)
         {
-            float[] dx = { 0f, 0.01f, -0.006f }, yaw = { -2f, 1.5f, -1f };
             for (int i = 0; i < acts.Length; i++)
             {
-                var p = P(0.17f + dx[i], 0.26f + 0.08f * i, -0.33f + 0.07f * i);
-                StoneUI.Button(pageRoot, "Btn" + i, acts[i].key, p, FaceYaw(p, yaw[i]), acts[i].act);
+                var p = StackStep(i);
+                StoneUI.Button(pageRoot, "Btn" + i, acts[i].key, p, FaceYaw(p, StackYaw[i]), acts[i].act);
             }
-            var tp = P(0.20f, 0.30f + 0.08f * acts.Length, -0.34f + 0.07f * acts.Length);   // 残碑背面离标尺 ≥ 3 cm
+            var tp = StackTitle(acts.Length);
             return StoneUI.Stone(pageRoot, "Title", title, tp, FaceYaw(tp, -3f, -8f));
         }
 
@@ -338,7 +343,7 @@ namespace Skywright
                 if (pageRoot) StartCoroutine(Sink(pageRoot));
                 page = Page.Pause; pageRoot = new GameObject("Page_Pause").transform; pageRoot.SetParent(root, false);
                 BuildPause(); StartCoroutine(Rise(pageRoot));
-                if (HandInput.Sim) SimHands.Guide((P(0.18f, 0.36f, -0.22f) - game.head.transform.position).normalized, 1.6f);
+                if (HandInput.Sim) SimHands.Guide((P(0.28f, 0.36f, -0.33f) - game.head.transform.position).normalized, 1.6f);
             }
             else
             {

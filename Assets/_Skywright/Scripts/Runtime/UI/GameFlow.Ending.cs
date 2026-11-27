@@ -103,11 +103,10 @@ namespace Skywright
             // 两级台阶：无尽 / 返回（和平常结算同一位置）
             var steps = new GameObject("EndingSteps").transform; steps.SetParent(pageRoot, false);
             (string key, System.Action act)[] acts = { ("ui_endless2", StartEndless), ("ui_back_step", () => { game.EnterMenu(); Show(Page.Title); }) };
-            float[] dx = { 0f, 0.01f }, yaw = { -2f, 1.5f };
             for (int i = 0; i < acts.Length; i++)
             {
-                var p = P(0.17f + dx[i], 0.26f + 0.08f * i, -0.33f + 0.07f * i);
-                StoneUI.Button(steps, "Btn" + i, acts[i].key, p, FaceYaw(p, yaw[i]), acts[i].act);
+                var p = StackStep(i);
+                StoneUI.Button(steps, "Btn" + i, acts[i].key, p, FaceYaw(p, StackYaw[i]), acts[i].act);
             }
             StartCoroutine(Rise(steps));
             inEnding = false;

@@ -32,6 +32,7 @@ namespace Skywright
         public float snapFull = 4f;
         [Tooltip("两轴旋转：手转过这个角度才认定绕哪根轴转（竖轴 / 横轴二选一）")]
         public float axisLock = 15f;
+        [Tooltip("棘轮旋转：手腕往一个方向转这么多度，碎块就自己转满 90°")] public float rotTrigger = 25f;
         [Tooltip("两轴旋转：90° 档位的吸附强度（1 = 完全跟手，越大越“粘”在档位上）")]
         public float detentPower = 3f;
 
