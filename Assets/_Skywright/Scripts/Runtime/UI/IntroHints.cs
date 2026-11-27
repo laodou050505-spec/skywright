@@ -156,8 +156,9 @@ namespace Skywright
             if (!want) { if (countPlate) { Destroy(countPlate.gameObject); countPlate = null; } return; }
             if (!countPlate)
             {
-                var p = sp.mouth.position + Vector3.down * 0.085f;
-                var to = game.head.transform.position - p; to.y = 0;
+                // 云口朝玩家一侧、托块花环的正前下方 11 cm（11-27 巡检：放在正下方会插进花环和等着的块）
+                var to = game.head.transform.position - sp.mouth.position; to.y = 0;
+                var p = sp.mouth.position + to.normalized * 0.11f + Vector3.down * 0.10f;
                 countPlate = StoneUI.Stone(transform, "CountPlate", "ui_plate", p, Quaternion.LookRotation(to.normalized, Vector3.up) * Quaternion.Euler(-10f, 0, 0), 0.55f);
                 if (!countPlate) return;
                 countText = UIKit.Carved(countPlate.transform, "", StoneUI.OnFace(countPlate, 0.29f, 0.145f, 0.034f, 0.0006f), 0.034f, 0.27f);

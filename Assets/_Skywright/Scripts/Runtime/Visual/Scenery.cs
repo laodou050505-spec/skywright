@@ -272,7 +272,7 @@ namespace Skywright
             // 火盆：玩家这一侧排成一行
             for (int i = 0; i < NB; i++)
             {
-                var b = new GameObject("Brazier" + i).transform; b.SetParent(r, false); b.localPosition = new Vector3(-0.085f + i * 0.05f, 0, -0.10f);   // 五座一排，间距 5 cm
+                var b = new GameObject("Brazier" + i).transform; b.SetParent(r, false); b.localPosition = i < 3 ? new Vector3(-0.07f + i * 0.07f, 0, -0.10f) : new Vector3(-0.035f + (i - 3) * 0.07f, 0, -0.16f);   // 火盆 6 cm 宽：前三后二错开两排（梅花），中心间距 7 cm，不互相插
                 var bm = new GameObject("mesh"); bm.transform.SetParent(b, false); bm.transform.localPosition = new Vector3(-0.6f * U, 0, -0.6f * U);
                 bm.AddComponent<MeshFilter>().sharedMesh = A.brazier; bm.AddComponent<MeshRenderer>().sharedMaterial = A.brazierMat;
                 var f = Particles("Flame", b, A.Glow(A.flame, new Color(2.2f, 1.25f, 0.5f, 0.9f), 0.85f), 40);
