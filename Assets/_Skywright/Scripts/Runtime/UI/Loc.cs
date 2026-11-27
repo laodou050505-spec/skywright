@@ -51,6 +51,9 @@ namespace Skywright
             ["通关第十二关后开启"] = "Unlocks after Level 12",
             // 选关
             ["选一层"] = "Choose a tier",
+            ["已到天顶"] = "Sky reached",
+            ["稳住三息，先别放块"] = "Hold steady - no more stones",
+            ["塔在晃，等它停下"] = "The tower sways - wait for it",
             ["已登顶"] = "Crowned",
             ["下一层"] = "Next to raise",
             ["尚未开启"] = "Still sealed",

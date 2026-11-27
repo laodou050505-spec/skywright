@@ -465,6 +465,7 @@ namespace Skywright
             if (!game) return;
             float dt = Time.deltaTime;
             PauseStoneUpdate();
+            HoldUpdate();
             if (resultTimer > 0 && (resultTimer -= dt) <= 0) ShowResult();
             if (InEndless && scoreText) { scoreText.Set("本局得分 {0}", endlessScore); bestText.Set("最高 {0}", Best()); }
             // 手跟丢超过 2.5 秒：在视野下方浮出提示（规范第 4 条）

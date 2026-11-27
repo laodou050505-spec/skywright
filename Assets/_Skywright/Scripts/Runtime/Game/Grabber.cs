@@ -29,6 +29,9 @@ namespace Skywright
         }
         /// <summary>机器人打关用：角度完全跟手（它测的是关卡本身能不能过）</summary>
         public static bool freeRotate;
+        /// <summary>塔达标“稳住”、破顶、结算时：不能再抓块（SkyGame 每帧设置）</summary>
+        public bool locked;
+        float lockedHintCd;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void ResetStatics() => freeRotate = false;
         readonly Grip[] grips = { new(), new() };
         GameObject ghost; MeshFilter ghostMf; MeshRenderer ghostMr;
@@ -88,7 +91,11 @@ namespace Skywright
                 var h = input.hands[s];
                 var g = grips[s];
                 if (!g.piece) g.piece = null;   // 手里的块被销毁（散落清理 / 换块）后清掉引用
-                if (g.piece == null && input.pinchDown[s] && h.tracked) TryGrab(s, h);
+                if (g.piece == null && input.pinchDown[s] && h.tracked)
+                {
+                    if (!locked) TryGrab(s, h);
+                    else if (Time.unscaledTime > lockedHintCd) { Sfx.Play("ui_hover", h.pinchPoint, 0.5f, 0.7f); lockedHintCd = Time.unscaledTime + 1f; }   // 锁着：捏了只有一声闷响（名牌上写着为什么）
+                }
                 if (g.piece != null)
                 {
                     if (input.released[s] != ReleaseKind.None || !h.pinch) { Release(s, input.released[s]); continue; }

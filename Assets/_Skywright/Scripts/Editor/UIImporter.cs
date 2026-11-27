@@ -30,7 +30,7 @@ namespace Skywright.EditorTools
             const string ap = "Assets/_Skywright/Resources/UIArt.asset";
             var art = AssetDatabase.LoadAssetAtPath<UIArt>(ap);
             if (!art) { art = ScriptableObject.CreateInstance<UIArt>(); AssetDatabase.CreateAsset(art, ap); }
-            string all = Loc.AllText();
+            string all = Loc.AllText() + CodeChars();   // 11-27：代码里直接拼的字（“第 Ⅷ 层”等）也收进字体，不然静态字体缺字显示成方框
             art.fontZh = Font("SourceHanSerifCN-Bold.otf", "SW_FontZh", all, 2048);
             art.fontEn = Font("Cinzel.ttf", "SW_FontEn", all, 1024);
             art.fontBrandEn = Font("Outfit[wght].ttf", "SW_FontBrandEn", "Tripo XR Developers MADE WITH", 512);
@@ -46,6 +46,39 @@ namespace Skywright.EditorTools
             art.tutDrop = Tex($"{UI}/tut_drop.png", false, true); art.tutTap = Tex($"{UI}/tut_tap.png", false, true); art.tutGoal = Tex($"{UI}/tut_goal.png", false, true);
             EditorUtility.SetDirty(art); AssetDatabase.SaveAssets();
             return $"字体 中 {art.fontZh.characterTable.Count} 字 / 英 {art.fontEn.characterTable.Count} 字；字标 {(bool)art.wordmarkZh}/{(bool)art.wordmarkEn}；标志 {(bool)art.tripoLogo}";
+        }
+
+        /// <summary>运行时代码里所有字符串字面量中的非 ASCII 字符（中文、全角标点、罗马数字）</summary>
+        public static string CodeChars()
+        {
+            var set = new System.Collections.Generic.HashSet<char>();
+            var rx = new System.Text.RegularExpressions.Regex("\"(?:[^\"\\\\]|\\\\.)*\"");
+            foreach (var f in Directory.GetFiles("Assets/_Skywright/Scripts/Runtime", "*.cs", SearchOption.AllDirectories))
+                foreach (var line in File.ReadAllLines(f))
+                {
+                    foreach (System.Text.RegularExpressions.Match m in rx.Matches(line))   // 宁多勿少：注释里引号中的字也会收进来，不影响
+                        foreach (var ch in m.Value) if (ch > 0x7F) set.Add(ch);
+                }
+            var sb = new System.Text.StringBuilder(); foreach (var ch in set) sb.Append(ch); return sb.ToString();
+        }
+
+        /// <summary>打包前检查：所有该显示的字都在中文 / 英文字体里；缺了就重新生成字体。返回缺的字（重新生成后仍缺 = 字体文件本身没有这个字）</summary>
+        public static string EnsureGlyphs()
+        {
+            var art = AssetDatabase.LoadAssetAtPath<UIArt>("Assets/_Skywright/Resources/UIArt.asset");
+            string need = Loc.AllText() + CodeChars();
+            string Missing()
+            {
+                var sb = new System.Text.StringBuilder();
+                foreach (var ch in need) { if (char.IsWhiteSpace(ch) || char.IsSurrogate(ch)) continue; if (art && art.fontZh && (art.fontZh.HasCharacter(ch) || (art.fontEn && art.fontEn.HasCharacter(ch)))) continue; if (sb.ToString().IndexOf(ch) < 0) sb.Append(ch); }
+                return sb.ToString();
+            }
+            var miss = Missing();
+            if (miss.Length == 0) return "";
+            Debug.Log("[SW] 字体缺字 " + miss + " → 重新生成字体");
+            ImportAll();
+            art = AssetDatabase.LoadAssetAtPath<UIArt>("Assets/_Skywright/Resources/UIArt.asset");
+            return Missing();
         }
 
         static TMP_FontAsset Font(string file, string name, string chars, int atlas)

@@ -168,13 +168,21 @@ namespace Skywright
             onLevelStarted?.Invoke();
         }
 
-        AudioSource holdSnd;
+        AudioSource holdSnd; float belowT;
+        /// <summary>稳住期间塔没在晃（倒计时在走）</summary>
+        public bool HoldSteady { get; private set; }
         void SetState(GameState s)
         {
             if (state == s) return;
             var prev = state; state = s;
             // 声音：稳住蓄力（离开稳住就停）、胜负
-            if (s == GameState.Holding) holdSnd = Sfx.Play("hold_charge", tower.Center, 0.8f);
+            if (s == GameState.Holding)
+            {
+                HoldSteady = true;
+                if (grabber) grabber.ReleaseAll();   // 手里的块悬停原地（塔达标了，不能再往上放）
+                Sfx.Play2D("rune_ready", 0.7f);     // 达标：一声清亮的金铃
+                holdSnd = Sfx.Play("hold_charge", tower.Center, 0.8f);
+            }
             else if (prev == GameState.Holding && s != GameState.Burst && holdSnd) holdSnd.Stop();
             if (s == GameState.Won) Sfx.Play2D("level_win", 0.8f);
             if (s == GameState.Lost) Sfx.Play2D("level_lose", 0.8f);
@@ -210,16 +218,30 @@ namespace Skywright
             }
             UpdateRuler();
             Creak();
-            if (state is GameState.Playing or GameState.Holding)
+            // 11-27 用户：达标后不让继续放；只有塔掉回目标以下才恢复正常；要有 3 秒倒计时。
+            //   达标（进度 ≥ 1）→ 立刻进入“稳住”：不能再抓、云口停止出块（等着的那块计时也冻住）、手里的块悬停原地、风平息；
+            //   倒计时只在塔不晃时走，晃的时候暂停（不清零）；进度跌回 0.97 以下持续 0.4 秒 → 回到正常（防测高小抖动来回切）。
+            if (state == GameState.Playing)
             {
                 if (LivesLeft <= 0) { Lose(); return; }
-                bool reached = Progress >= 1f;
-                bool calm = reached && TowerCalm();
-                if (calm) { hold += Time.deltaTime; SetState(GameState.Holding); }
-                else { hold = 0; SetState(GameState.Playing); }
-                if (hold >= G.holdSeconds) StartCoroutine(Win());
-                else if (spawner.OutOfPieces && !spawner.current && !reached && tower.Settled) Lose();
+                if (Progress >= 1f) { hold = 0; belowT = 0; SetState(GameState.Holding); }
+                else if (spawner.OutOfPieces && !spawner.current && tower.Settled) Lose();
             }
+            else if (state == GameState.Holding)
+            {
+                if (LivesLeft <= 0) { Lose(); return; }
+                belowT = Progress < 0.97f ? belowT + Time.deltaTime : 0f;
+                if (belowT > 0.4f) { hold = 0; SetState(GameState.Playing); }
+                else
+                {
+                    HoldSteady = TowerCalm();
+                    if (HoldSteady) hold += Time.deltaTime;
+                    if (holdSnd) { if (HoldSteady && !holdSnd.isPlaying) holdSnd.UnPause(); else if (!HoldSteady && holdSnd.isPlaying) holdSnd.Pause(); }
+                    if (hold >= G.holdSeconds) StartCoroutine(Win());
+                }
+            }
+            if (grabber) grabber.locked = state != GameState.Playing;
+            if (spawner) spawner.paused = state == GameState.Holding;
         }
 
         bool TowerCalm()

@@ -103,6 +103,8 @@ namespace Skywright.EditorTools
             var svc = AssetDatabase.LoadAssetAtPath<UnityEngine.ShaderVariantCollection>(VariantKeeper.AssetPath);
             if (!svc) return "Failed 缺着色器变体集合 " + VariantKeeper.AssetPath + "：先跑 ~/.unity/skywright-tools/variant_sweep.sh";
             VariantKeeper.Register(svc);
+            var miss = UIImporter.EnsureGlyphs();   // 11-27：静态字体缺字会显示成方框，打包前补齐
+            if (miss.Length > 0) Debug.LogWarning("[SW] 字体文件本身没有这些字（会显示方框）：" + miss);
             PlayerSettings.productName = ProductNameZh;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;

@@ -42,6 +42,7 @@ namespace Skywright
             bool active = lv != null && lv.wind && game.state is GameState.Playing or GameState.Holding;
             float dt = Time.deltaTime;
             if (!active) { if (ph != Phase.Idle) Enter(Phase.Calm); }
+            else if (game.state == GameState.Holding && ph is Phase.Warn or Phase.Blow) Enter(Phase.Calm);   // 塔达标稳住：风平息（收尾 2 秒，不突然停）
             t -= dt;
             switch (ph)
             {

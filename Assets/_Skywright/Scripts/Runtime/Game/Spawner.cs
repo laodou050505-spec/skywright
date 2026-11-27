@@ -33,13 +33,16 @@ namespace Skywright
         }
 
         public bool OutOfPieces => level != null && level.pieceLimit > 0 && spawned >= level.pieceLimit;
+        /// <summary>塔达标“稳住”期间：不出新块，等着的那块也不计时（不会自己掉到塔上）</summary>
+        public bool paused;
+        public int Remaining => level != null && level.pieceLimit > 0 ? Mathf.Max(0, level.pieceLimit - spawned) : -1;
 
         void Update()
         {
             if (!running || !tower) return;
             // 当前块已经交给塔（落下 / 掉了 / 被删）：准备下一块
             if (current && current.state is not (PieceState.Waiting or PieceState.Hover or PieceState.Held)) current = null;
-            if (!current)
+            if (!current && !paused)
             {
                 if (OutOfPieces) { if (preview) { Destroy(preview.gameObject); preview = null; } return; }
                 delay -= Time.deltaTime;
@@ -47,7 +50,7 @@ namespace Skywright
             }
             else if (current.state != PieceState.Held)
             {
-                current.timer -= Time.deltaTime;
+                if (!paused) current.timer -= Time.deltaTime;
                 if (current.state == PieceState.Waiting) Bob(current, mouth.position, 1f);
                 if (current.timer <= 0) AutoDrop(current);
             }

@@ -17,6 +17,7 @@ namespace Skywright
         Transform icon; Material iconMat;
         Transform ghost; Material ghostMat;
         int step = -1; float stepT, ghostT;
+        float hideK;   // 塔达标稳住时教学碑缩回（倒计时在同一位置）
         bool grabbed, dropped, snapped;
         Piece held;
         public bool Running => step >= 0 && step < 99;
@@ -132,6 +133,14 @@ namespace Skywright
         {
             if (!game || step < 0 || step >= 99) return;
             if (game.state is not (GameState.Playing or GameState.Holding)) { Stop(); return; }
+            if (stone)
+            {
+                hideK = Mathf.MoveTowards(hideK, game.state == GameState.Holding ? 1f : 0f, Time.unscaledDeltaTime / 0.3f);
+                float he = hideK * hideK * (3f - 2f * hideK);
+                stone.transform.localScale = Vector3.one * S * Mathf.Max(0.001f, 1f - he);
+                if (ghost) ghost.gameObject.SetActive(hideK < 0.01f && ghost.gameObject.activeSelf);
+            }
+            if (game.state == GameState.Holding) return;   // 稳住期间：步骤计时暂停
             stepT += Time.deltaTime;
             switch (step)
             {
