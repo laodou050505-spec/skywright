@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Skywright.GameTuning
   hoverTime: 12
   spawnDelay: 0.8
-  lives: 3
+  lives: 5
   holdSeconds: 3
   holdMaxSpeed: 0.035
   dynamicCount: 8

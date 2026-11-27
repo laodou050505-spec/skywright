@@ -33,8 +33,8 @@ namespace Skywright
             {
                 // 碑面（模型单位，230 × 190 mm）：左栏 0～80 mm 是手势图示，右栏 84～222 mm 是字
                 // 字：深古铜色（11-27：浅金字在米白大理石上看不清），比石件金字深一档
-                t.title = UIKit.Carved(t.stone.transform, "", StoneUI.OnFace(t.stone, 0.23f, 0.150f, 0.152f, 0.0006f), 0.021f, 0.144f, TMPro.TextAlignmentOptions.Left);
-                t.body = UIKit.Carved(t.stone.transform, "", StoneUI.OnFace(t.stone, 0.23f, 0.150f, 0.080f, 0.0006f), 0.0118f, 0.144f, TMPro.TextAlignmentOptions.Left);
+                t.title = UIKit.Carved(t.stone.transform, "", StoneUI.OnFace(t.stone, 0.23f, 0.156f, 0.152f, 0.0006f), 0.021f, 0.132f, TMPro.TextAlignmentOptions.Left);
+                t.body = UIKit.Carved(t.stone.transform, "", StoneUI.OnFace(t.stone, 0.23f, 0.156f, 0.080f, 0.0006f), 0.0118f, 0.132f, TMPro.TextAlignmentOptions.Left);
                 t.body.tmp.lineSpacing = 22f;
                 foreach (var lt in new[] { t.title, t.body }) { lt.color = Ink; lt.Apply(); }
                 var A = PropArt.I;

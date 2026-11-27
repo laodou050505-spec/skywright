@@ -93,11 +93,11 @@ namespace Skywright
         }
 
         float lastFall = -10f;
-        /// <summary>掉块扣命：2 秒内接连掉下去的算同一次倒塌，只扣一盏火（一次意外不至于直接结束）</summary>
+        /// <summary>掉块扣命：4 秒内接连掉下去的算同一次倒塌，只扣一盏火（一次意外不至于直接结束）</summary>
         void OnPieceFallen(Piece p)
         {
             pieces.Remove(p);
-            bool sameCollapse = Time.time - lastFall < 2f;
+            bool sameCollapse = Time.time - lastFall < 4f;   // 11-27：2 → 4 秒（一阵塌落里接连掉的块只扣一盏火）
             lastFall = Time.time;
             if (sameCollapse) { Debug.Log("[SW] 同一次倒塌，不重复扣命"); return; }
             fallenCount++;

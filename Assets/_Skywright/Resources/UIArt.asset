@@ -28,3 +28,6 @@ MonoBehaviour:
   tutDrop: {fileID: 2800000, guid: 4929fd01699d54ec78b51d7d5ccafdab, type: 3}
   tutTap: {fileID: 2800000, guid: 687fdfd864607408e864118237a7f319, type: 3}
   tutGoal: {fileID: 2800000, guid: 06b46350c401d4c79a2dcf74766c1730, type: 3}
+  tutWind: {fileID: 2800000, guid: ce1a85c4af0d442809ac53b8a97e398d, type: 3}
+  tutLimit: {fileID: 2800000, guid: 21b258cccb4654f78b2a900757ba9f69, type: 3}
+  tutOrder: {fileID: 2800000, guid: cf8d311b39db843f48953c2232e9ebd7, type: 3}

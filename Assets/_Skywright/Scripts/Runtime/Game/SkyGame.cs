@@ -29,7 +29,12 @@ namespace Skywright
         public GameState state;
         public float hold;
         public LevelDef Level { get; private set; }
-        public float Progress => Level == null ? 0 : tower.Height / Level.targetHeight;
+        public float Progress => Level == null ? 0 : tower.Height / TargetHeight;
+        /// <summary>本局实际目标高度：同一关连输两次以上，目标降 10%（11-27 用户：别让玩家卡住）。无尽不放宽</summary>
+        public float TargetHeight => Level == null ? 1f : Level.targetHeight * (Eased ? 0.9f : 1f);
+        /// <summary>这一局是“连输后放宽”的一局（目标 -10%、多送一次冻结）</summary>
+        public bool Eased { get; private set; }
+        public static int LossStreak(int lv) => PlayerPrefs.GetInt("sw_loss_" + lv, 0);
         public int LivesLeft => Mathf.Max(0, (TestLives > 0 ? TestLives : G.lives) - tower.fallenCount - carriedFallen);
         /// <summary>测试用的临时命数（不写回 GameTuning 资源；进入运行时清零）</summary>
         public static int TestLives;
@@ -158,6 +163,7 @@ namespace Skywright
             StopAllCoroutines();
             levelIndex = idx;
             Level = def;
+            Eased = idx >= 0 && !Endless && LossStreak(idx) >= 2;
             tower.EndBurst();
             tower.topTarget = TopTarget();
             tower.ResetTower();
@@ -260,10 +266,16 @@ namespace Skywright
             SetState(GameState.Burst);
             spawner.Clear();
             yield return tower.Burst(ceiling);
+            if (!Endless && levelIndex >= 0) { PlayerPrefs.DeleteKey("sw_loss_" + levelIndex); PlayerPrefs.Save(); }
             SetState(GameState.Won);
         }
 
-        void Lose() { spawner.Clear(); SetState(GameState.Lost); }
+        void Lose()
+        {
+            spawner.Clear();
+            if (!Endless && levelIndex >= 0) { PlayerPrefs.SetInt("sw_loss_" + levelIndex, LossStreak(levelIndex) + 1); PlayerPrefs.Save(); }
+            SetState(GameState.Lost);
+        }
 
         // ── 占位房间（只在编辑器里）和桌面 / 地面碰撞体（真机也要：掉下去的块要砸在上面）──
         void BuildRoomColliders()
@@ -387,7 +399,7 @@ namespace Skywright
         {
             if (!Application.isEditor) return;
             var lv = Level;
-            GUI.Label(new Rect(12, 10, 900, 22), $"第 {levelIndex + 1} 关 {lv?.zh}  状态 {state}  进度 {Progress * 100:0}%  稳住 {hold:0.0}s  命 {LivesLeft}  已出 {spawner.spawned} 块  塔高 {tower.Height * 100:0.0}cm / {lv?.targetHeight * 100:0}cm  下沉 {tower.sunk * 100:0.0}cm");
+            GUI.Label(new Rect(12, 10, 900, 22), $"第 {levelIndex + 1} 关 {lv?.zh}  状态 {state}  进度 {Progress * 100:0}%  稳住 {hold:0.0}s  命 {LivesLeft}  已出 {spawner.spawned} 块  塔高 {tower.Height * 100:0.0}cm / {TargetHeight * 100:0}cm{(Eased ? "（放宽）" : "")}  下沉 {tower.sunk * 100:0.0}cm");
             if (spawner.current) GUI.Label(new Rect(12, 30, 600, 22), $"当前块 {spawner.current.def.zh}·{PieceMats.Defs[spawner.current.mat].zh}  {spawner.current.state}  剩 {spawner.current.timer:0.0}s");
             GUI.Label(new Rect(12, 50, 900, 22), "鼠标=手  左键=捏  Q/E R/F Z/C=转手  滚轮=远近  Tab=换手  右键拖=转头  B=重开  N=下一关  J=看结局");
         }

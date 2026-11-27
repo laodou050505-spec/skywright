@@ -21,11 +21,12 @@ namespace Skywright
         Light sun, wellLight;
         Transform laurelT; Vector3 wellC;
         readonly Transform[] mistDiscs = new Transform[6];
-        readonly ParticleSystem[] flames = new ParticleSystem[3], smokes = new ParticleSystem[3];
-        readonly float[] flameK = { 1, 1, 1 };
-        readonly Transform[] glows = new Transform[3];
-        readonly AudioSource[] fireSnd = new AudioSource[3]; float fireScale0 = 1f;   // 火盆燃烧声（CC0 壁炉录音循环，3D）
-        int lives = 3;
+        const int NB = 5;   // 11-27 降难度：命数 3 → 5，火盆五座
+        readonly ParticleSystem[] flames = new ParticleSystem[NB], smokes = new ParticleSystem[NB];
+        readonly float[] flameK = { 1, 1, 1, 1, 1 };
+        readonly Transform[] glows = new Transform[NB];
+        readonly AudioSource[] fireSnd = new AudioSource[NB]; float fireScale0 = 1f;   // 火盆燃烧声（CC0 壁炉录音循环，3D）
+        int lives = NB;
         float runeGlow = 0.5f, hideTimer;
         public Transform slider, targetMark;
         public Transform RulerRoot { get; private set; }
@@ -269,9 +270,9 @@ namespace Skywright
             slider = new GameObject("ProgressMark").transform; slider.SetParent(r, false); slider.localPosition = new Vector3(0, baseY, 0);
             targetMark = new GameObject("TargetMark").transform; targetMark.SetParent(r, false); targetMark.localPosition = new Vector3(0, rulerTopY, 0);
             // 火盆：玩家这一侧排成一行
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < NB; i++)
             {
-                var b = new GameObject("Brazier" + i).transform; b.SetParent(r, false); b.localPosition = new Vector3(-0.05f + i * 0.065f, 0, -0.10f);
+                var b = new GameObject("Brazier" + i).transform; b.SetParent(r, false); b.localPosition = new Vector3(-0.085f + i * 0.05f, 0, -0.10f);   // 五座一排，间距 5 cm
                 var bm = new GameObject("mesh"); bm.transform.SetParent(b, false); bm.transform.localPosition = new Vector3(-0.6f * U, 0, -0.6f * U);
                 bm.AddComponent<MeshFilter>().sharedMesh = A.brazier; bm.AddComponent<MeshRenderer>().sharedMaterial = A.brazierMat;
                 var f = Particles("Flame", b, A.Glow(A.flame, new Color(2.2f, 1.25f, 0.5f, 0.9f), 0.85f), 40);
@@ -338,7 +339,7 @@ namespace Skywright
         public void SetLives(int n)
         {
             if (!flames[0]) return;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < NB; i++)
             {
                 bool on = i < n, was = i < lives;
                 if (was && !on && smokes[i]) { smokes[i].Play(); Sfx.Play("life_lost", smokes[i].transform.position, 0.8f); }
@@ -352,11 +353,11 @@ namespace Skywright
             if (!root || !game) return;
             float dt = Time.deltaTime;
             // 火盆燃烧声：亮着的火盆 0.22（很轻的环境声），熄灭时 1.5 秒淡出，重燃时淡入；跟着场景进出的缩放一起出现 / 消失
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < NB; i++)
             {
                 var a = fireSnd[i]; if (!a) continue;
                 float sc = Mathf.Clamp01(a.transform.lossyScale.y / fireScale0);
-                float want = (i < lives ? 0.22f : 0f) * Sfx.SfxVolume * sc;
+                float want = (i < lives ? 0.14f : 0f) * Sfx.SfxVolume * sc;   // 五座一起响：每座调轻
                 a.volume = Mathf.MoveTowards(a.volume, want, Time.unscaledDeltaTime / 1.5f * 0.22f);
             }
             // 刻铭：平时微光；接近目标渐亮；稳住时越来越亮；爆发时全亮；失败时暗下去
@@ -409,7 +410,7 @@ namespace Skywright
                 var lp = laurelT.position; lp.y = Mathf.Lerp(lp.y, want, 1 - Mathf.Exp(-dt * 6f)); laurelT.position = lp;
             }
             // 火苗：熄灭的一盆慢慢缩小停止发射
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < NB; i++)
             {
                 if (!flames[i]) continue;
                 float k = Mathf.MoveTowards(flameK[i], i < lives ? 1f : 0f, dt * 1.6f); flameK[i] = k;

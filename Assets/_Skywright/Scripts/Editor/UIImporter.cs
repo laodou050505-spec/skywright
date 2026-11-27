@@ -44,6 +44,7 @@ namespace Skywright.EditorTools
             art.footprint = Tex($"{UI}/footprint.png", false, true); art.globe = Tex($"{UI}/globe.png", false, true);
             art.tutPinch = Tex($"{UI}/tut_pinch2.png", false, true); art.tutTwist = Tex($"{UI}/tut_twist.png", false, true);
             art.tutDrop = Tex($"{UI}/tut_drop.png", false, true); art.tutTap = Tex($"{UI}/tut_tap.png", false, true); art.tutGoal = Tex($"{UI}/tut_goal.png", false, true);
+            art.tutWind = Tex($"{UI}/tut_wind.png", false, true); art.tutLimit = Tex($"{UI}/tut_limit.png", false, true); art.tutOrder = Tex($"{UI}/tut_order.png", false, true);
             EditorUtility.SetDirty(art); AssetDatabase.SaveAssets();
             return $"字体 中 {art.fontZh.characterTable.Count} 字 / 英 {art.fontEn.characterTable.Count} 字；字标 {(bool)art.wordmarkZh}/{(bool)art.wordmarkEn}；标志 {(bool)art.tripoLogo}";
         }
@@ -57,7 +58,10 @@ namespace Skywright.EditorTools
                 foreach (var line in File.ReadAllLines(f))
                 {
                     foreach (System.Text.RegularExpressions.Match m in rx.Matches(line))   // 宁多勿少：注释里引号中的字也会收进来，不影响
+                    {
+                        if (m.Value.StartsWith("\"[SW") || m.Value.StartsWith("$\"[SW")) continue;   // 调试日志（只进日志，玩家看不到）
                         foreach (var ch in m.Value) if (ch > 0x7F) set.Add(ch);
+                    }
                 }
             var sb = new System.Text.StringBuilder(); foreach (var ch in set) sb.Append(ch); return sb.ToString();
         }

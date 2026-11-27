@@ -12,7 +12,7 @@ namespace Skywright
         [Tooltip("上一块落下后多久吐下一块（秒）")]
         public float spawnDelay = 0.8f;
         [Tooltip("累计倒塌几次就输（2 秒内接连掉下去的块算同一次倒塌）")]
-        public int lives = 3;
+        public int lives = 5;   // 11-27 降难度：3 → 5（火盆五座）
 
         [Header("胜利")]
         [Tooltip("到达目标后要稳住多久（秒）")]

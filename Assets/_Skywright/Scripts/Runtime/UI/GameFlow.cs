@@ -27,7 +27,9 @@ namespace Skywright
         public bool InEndless { get; private set; }
         public int endlessStage, endlessScore, endlessFallen;
         LocText scoreText, bestText;
-        CoverStone pauseStone; Tutorial tutorial; Vector3 pauseHome; float pauseShow;
+        CoverStone pauseStone; Tutorial tutorial; IntroHints intro;
+        public bool TutorialRunning => tutorial && tutorial.Running;
+        Vector3 pauseHome; float pauseShow;
 
         public void Build(SkyGame g, Quaternion facing)
         {
@@ -39,6 +41,7 @@ namespace Skywright
             g.onLevelStarted += OnLevelStarted;
             g.onPause += OnPause;
             BuildHud();
+            { var ip = P(-0.04f, 0.58f, 0.22f); intro = IntroHints.Build(g, this, root, ip, FaceYaw(ip, 0f, -12f)); }   // 新东西第一次出现的提示（和教学碑同一位置）
             cover = CoverStage.Build(root, g, facing);
             scene = GameSceneToggle.Build(g); scene.Snap(false);
             if (MRRig.I) MRRig.I.Align(g.standPoint, g.wellCenter, 0.8f);   // 真机开局：等追踪原点稳定后把玩家对齐到站位、面朝井口（之后系统回中也会自动重新对齐）   // 开场在菜单：场景先收着
