@@ -210,7 +210,27 @@ namespace Skywright.EditorTools
             }
             Ok(File.Exists("Assets/_Skywright/Scripts/Runtime/XR/HeadsetPerf.cs") && File.Exists("Assets/_Skywright/Scripts/Runtime/XR/Prewarm.cs"), "防卡顿套件在（72 Hz / 性能档 / 预热）", "缺防卡顿套件");
             Ok(UIImporter.EnsureGlyphs().Length == 0, "字体不缺字", "字体缺字（会显示方框）");
+            var pc = PlayerCompileErrors();
+            Ok(pc == "", "按真机条件编译通过（去掉编辑器专用代码后）", "按真机条件编译失败（编辑器里能编过、打包编不过）：" + pc);
             return r;
+        }
+
+        /// <summary>按安卓真机条件编译一遍运行时脚本（UNITY_EDITOR 不定义）。11-28：TestDriver 调了只在编辑器里有的 DebugEndless，编辑器里一切正常、打包才报错。
+        ///   返回空串 = 通过；否则是第一条错误</summary>
+        public static string PlayerCompileErrors()
+        {
+            string err = "";
+            void OnMsg(string asm, UnityEditor.Compilation.CompilerMessage[] msgs)
+            { foreach (var m in msgs) if (m.type == UnityEditor.Compilation.CompilerMessageType.Error && err == "") err = m.message; }
+            UnityEditor.Compilation.CompilationPipeline.assemblyCompilationFinished += OnMsg;
+            try
+            {
+                var o = new UnityEditor.Build.Player.ScriptCompilationSettings { target = BuildTarget.Android, group = BuildTargetGroup.Android, options = UnityEditor.Build.Player.ScriptCompilationOptions.None };
+                var res = UnityEditor.Build.Player.PlayerBuildInterface.CompilePlayerScripts(o, "Temp/SW_PlayerCompile");
+                if (err == "" && !res.assemblies.Contains("Assembly-CSharp.dll")) err = "没有生成 Assembly-CSharp.dll";
+            }
+            finally { UnityEditor.Compilation.CompilationPipeline.assemblyCompilationFinished -= OnMsg; }
+            return err;
         }
     }
 }

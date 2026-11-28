@@ -42,7 +42,10 @@ namespace Skywright
             foreach (var old in g.GetComponents<TestDriver>()) Destroy(old);
             var d = g.gameObject.AddComponent<TestDriver>();
             d.game = g; d.maxPieces = maxPieces; d.shotDir = shotDir; d.observe = observe;
-            if (level < 0) g.flow.DebugEndless(); else g.StartLevel(level);   // −1 = 无尽
+#if UNITY_EDITOR
+            if (level < 0) g.flow.DebugEndless(); else   // −1 = 无尽（调试入口只在编辑器里有；11-28 漏了这层条件，打包编译失败）
+#endif
+            g.StartLevel(Mathf.Max(0, level));
             d.StartCoroutine(d.Run());
             return d;
         }
