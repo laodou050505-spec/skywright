@@ -13,10 +13,10 @@
   ... -- process [名称...]    只做 Blender 清理与导出"""
 import json, pathlib, subprocess, sys, time, urllib.request
 
-sys.path.insert(0, '/Users/ld/.codex/skills/tripo-image/scripts')
+sys.path.insert(0, str(pathlib.Path.home() / '.codex/skills/tripo-image/scripts'))
 import tripo_image as api
 
-PROJ = pathlib.Path('/Users/ld/Documents/ChatGPT/Skywright')
+PROJ = pathlib.Path(__file__).resolve().parents[2]   # 工程根（Tools/p2/ 的上两级）
 ROOT = PROJ / 'ArtSource'
 OUT = ROOT / 'ModelsP2'
 BLENDER = '/Applications/Blender.app/Contents/MacOS/Blender'
