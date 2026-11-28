@@ -99,6 +99,7 @@ namespace Skywright
             tower.onBurstRise += () => Sfx.Play("burst_rise", tower.Center, 1f);
             EnterMenu();   // BGM 由 GameFlow 按页面切（以前这里无条件放局内曲，把标题曲盖掉了）
             Ready = true;
+            if (head) StartCoroutine(Prewarm.Run(head));   // 11-28：开局把所有材质 / 粒子 / 字体在相机前各画一帧，免得头显里第一次出现时卡顿（XR/Prewarm.cs）
         }
 
         public float TopTarget()

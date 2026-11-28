@@ -386,7 +386,7 @@ namespace Skywright
             }
             // 云团：按进度聚拢；稳住时加速旋转、变亮；破顶时吹散
             float prog = Mathf.Clamp01(game.Progress);
-            var ce = clouds.emission; ce.rateOverTime = broken ? 0 : (st == GameState.Holding ? 11f : 7.5f + 2.5f * prog);
+            var ce = clouds.emission; ce.rateOverTime = (broken ? 0 : (st == GameState.Holding ? 11f : 7.5f + 2.5f * prog)) * (HeadsetPerf.Tier > 0 ? 0.5f : 1f);   // 头显持续掉帧降档后减半
             cloudSpin = Mathf.MoveTowards(cloudSpin, st == GameState.Holding ? 0.35f : (st == GameState.Burst ? 0.6f : 0.05f), dt * 0.3f);
             var cv = clouds.velocityOverLifetime; cv.orbitalY = cloudSpin; cv.radial = broken ? 0.5f : 0f;
             // 预警：稳住期间天花板金圈 + 裂纹生长

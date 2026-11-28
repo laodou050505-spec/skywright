@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!21 &-2897990862649806788
+--- !u!21 &-4899360924829198990
 Material:
   serializedVersion: 8
   m_ObjectHideFlags: 0
@@ -24,7 +24,7 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _MainTex:
-        m_Texture: {fileID: 6918829939455534197}
+        m_Texture: {fileID: 4545307672569457012}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
@@ -102,7 +102,7 @@ MonoBehaviour:
     m_StrikethroughOffset: 13.6
     m_StrikethroughThickness: 3.6
     m_TabWidth: 17
-  m_Material: {fileID: -2897990862649806788}
+  m_Material: {fileID: -4899360924829198990}
   m_SourceFontFileGUID: 9aac5c5cd92154d288bcd4cfbd530672
   m_CreationSettings:
     sourceFontFileName: 
@@ -491,7 +491,7 @@ MonoBehaviour:
     m_GlyphIndex: 37
     m_Scale: 1
   m_AtlasTextures:
-  - {fileID: 6918829939455534197}
+  - {fileID: 4545307672569457012}
   m_AtlasTextureIndex: 0
   m_IsMultiAtlasTexturesEnabled: 0
   m_GetFontFeatures: 1
@@ -693,7 +693,7 @@ MonoBehaviour:
     kerningPairs: []
   fallbackFontAssets: []
   atlas: {fileID: 0}
---- !u!28 &6918829939455534197
+--- !u!28 &4545307672569457012
 Texture2D:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

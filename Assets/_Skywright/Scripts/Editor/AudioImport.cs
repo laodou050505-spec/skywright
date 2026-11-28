@@ -21,7 +21,9 @@ namespace Skywright.EditorTools
                     var s = ai.defaultSampleSettings;
                     if (music) { s.loadType = AudioClipLoadType.Streaming; s.compressionFormat = AudioCompressionFormat.Vorbis; s.quality = 0.6f; ai.forceToMono = false; }
                     else { s.loadType = AudioClipLoadType.DecompressOnLoad; s.compressionFormat = AudioCompressionFormat.ADPCM; ai.forceToMono = true; }
+                    s.preloadAudioData = true;   // 11-28：原来默认 false → 头显上第一次播放才去读，音效没声 / 只响半截（以前几款真机都遇到过）；音乐流式播放不受影响
                     ai.defaultSampleSettings = s; ai.loadInBackground = music;
+                    foreach (var plat in new[] { "Android", "Standalone" }) if (ai.ContainsSampleSettingsOverride(plat)) ai.ClearSampleSettingOverride(plat);   // 平台覆盖会盖掉上面的设置
                     ai.SaveAndReimport();
                     clips.Add(AssetDatabase.LoadAssetAtPath<AudioClip>(path));
                 }
