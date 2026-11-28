@@ -22,6 +22,7 @@ namespace Skywright
         Light sun, wellLight;
         Transform laurelT; Vector3 wellC;
         readonly Transform[] mistDiscs = new Transform[6];
+        const float FlameMin = 0.050f, FlameMax = 0.074f, FlameRate = 24f, GlowSize = 0.14f;   // 火舌大小（米）/ 每秒几缕 / 火光晕直径
         const int NB = 3;   // 三座火盆 = 三条命（11-27 试过五座，用户：还是三座）
         readonly ParticleSystem[] flames = new ParticleSystem[NB], smokes = new ParticleSystem[NB], sparks = new ParticleSystem[NB];
         readonly Material[] coalMats = new Material[NB];
@@ -287,11 +288,11 @@ namespace Skywright
                 coal.AddComponent<MeshRenderer>().sharedMaterial = cm; coalMats[i] = A.coals ? cm : null;
                 var f = Particles("Flame", b, A.Glow(A.flameSheet ? A.flameSheet : A.flame, new Color(1.9f, 1.35f, 0.95f, 1f), 0.8f), 30);
                 f.transform.localPosition = new Vector3(0, 0.044f, 0);
-                var fm = f.main; fm.startLifetime = new ParticleSystem.MinMaxCurve(0.55f, 0.85f); fm.startSize = new ParticleSystem.MinMaxCurve(0.030f, 0.046f);
+                var fm = f.main; fm.startLifetime = new ParticleSystem.MinMaxCurve(0.65f, 1.0f); fm.startSize = new ParticleSystem.MinMaxCurve(FlameMin, FlameMax);   // 11-28 用户：从上往下看火不够大 → 3.0～4.6 cm 加到 5.0～7.4 cm（比 6 cm 的盆口高出一截）
                 fm.startSpeed = new ParticleSystem.MinMaxCurve(0.012f, 0.028f); fm.simulationSpace = ParticleSystemSimulationSpace.World;
                 fm.startRotation = new ParticleSystem.MinMaxCurve(-0.14f, 0.14f);
-                var fe = f.emission; fe.rateOverTime = 16;
-                var fs = f.shape; fs.shapeType = ParticleSystemShapeType.Circle; fs.radius = 0.011f; fs.rotation = new Vector3(-90, 0, 0); fs.radiusThickness = 1f;
+                var fe = f.emission; fe.rateOverTime = FlameRate;
+                var fs = f.shape; fs.shapeType = ParticleSystemShapeType.Circle; fs.radius = 0.015f; fs.rotation = new Vector3(-90, 0, 0); fs.radiusThickness = 1f;   // 火舌铺满炭堆（俯视时是一整盆火，不是中间一小簇）
                 if (A.flameSheet) { var ft = f.textureSheetAnimation; ft.enabled = true; ft.mode = ParticleSystemAnimationMode.Grid; ft.numTilesX = 4; ft.numTilesY = 4; ft.frameOverTime = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0, 1, 1)); ft.cycleCount = 1; }
                 var sol = f.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0, 0.75f), new Keyframe(0.35f, 1f), new Keyframe(1, 0.85f)));
                 var fcl = f.colorOverLifetime; fcl.enabled = true;
@@ -319,7 +320,7 @@ namespace Skywright
                 spk.Play(); sparks[i] = spk;
                 // 火光：一团常驻的柔光（随火苗大小变化）
                 var gl = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(gl.GetComponent<Collider>()); gl.name = "FireGlow";
-                gl.transform.SetParent(b, false); gl.transform.localPosition = new Vector3(0, 1.4f * U, 0); gl.transform.localScale = Vector3.one * 0.09f;
+                gl.transform.SetParent(b, false); gl.transform.localPosition = new Vector3(0, 1.4f * U, 0); gl.transform.localScale = Vector3.one * GlowSize;
                 gl.GetComponent<Renderer>().sharedMaterial = A.Glow(A.mist, new Color(1.6f, 0.8f, 0.3f, 0.5f), 1f); glows[i] = gl.transform;
                 // 熄灭的烟（11-26 用户：原来的烟太假 = 画风云贴片一下喷出来）：照片质感烟雾，一缕细烟持续升 3.5 秒，边升边打卷、变宽、变淡；开头飘几粒余烬
                 var sk = Particles("Smoke", b, A.Cloud(A.dustAtlas ? A.dustAtlas : A.clouds[2], new Color(0.82f, 0.80f, 0.78f, 0.30f), 0f), 60);
@@ -447,11 +448,11 @@ namespace Skywright
             {
                 if (!flames[i]) continue;
                 float k = Mathf.MoveTowards(flameK[i], i < lives ? 1f : 0f, dt * 1.6f); flameK[i] = k;
-                var e = flames[i].emission; e.rateOverTime = 16 * k;
-                var m = flames[i].main; m.startSizeMultiplier = 0.038f * Mathf.Max(0.2f, k);
+                var e = flames[i].emission; e.rateOverTime = FlameRate * k;
+                float ks = Mathf.Max(0.2f, k); var m = flames[i].main; m.startSize = new ParticleSystem.MinMaxCurve(FlameMin * ks, FlameMax * ks);
                 if (sparks[i]) { var se = sparks[i].emission; se.rateOverTime = 2.5f * k; }
                 if (coalMats[i]) coalMats[i].SetFloat("_Heat", Mathf.MoveTowards(coalMats[i].GetFloat("_Heat"), i < lives ? 1f : 0.06f, dt * (i < lives ? 0.8f : 0.25f)));   // 熄灭：炭火 4 秒慢慢冷成灰黑
-                if (glows[i]) { glows[i].localScale = Vector3.one * 0.09f * k * (1f + 0.08f * Mathf.Sin(Time.time * 9f + i)); if (Camera.main) glows[i].rotation = Quaternion.LookRotation(glows[i].position - Camera.main.transform.position); }
+                if (glows[i]) { glows[i].localScale = Vector3.one * GlowSize * k * (1f + 0.08f * Mathf.Sin(Time.time * 9f + i)); if (Camera.main) glows[i].rotation = Quaternion.LookRotation(glows[i].position - Camera.main.transform.position); }
             }
             // 深处的块不画（井身只有 shaftDepth 深，再往下会从地板穿出来）
             if ((hideTimer -= dt) < 0)
