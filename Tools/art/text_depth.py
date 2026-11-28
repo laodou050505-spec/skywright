@@ -55,7 +55,8 @@ ITEMS = {
     'ui_title_stand_zh': ('请站着玩', ZH, 40, None, 0.14, 350, 92, 2.8, 0), 'ui_title_stand_en': ('PLEASE STAND', EN, 19, 700, 0.2, 350, 92, 2.4, 0),
     'ui_ready_zh': ('站好了', ZH, 33, None, 0.10, 0, 0, 2.6, 0),     'ui_ready_en': ('READY', EN, 19.5, 700, 0.2, 0, 0, 2.2, 0),
     'ui_title_ending_zh': ('天穹已筑成', ZH, 40, None, 0.14, 380, 96, 2.8, 0), 'ui_title_ending_en': ('THE SKY IS BUILT', EN, 18, 700, 0.2, 380, 96, 2.4, 0),   # 结局碑
-    'ui_plate_zh': ('', ZH, 20, None, 0, 290, 72, 2.0, 0),   # 空白名牌：选关时刻上关名（TMP 刻字）
+    'ui_plate_zh': ('', ZH, 20, None, 0, 290, 72, 2.0, 0),
+    'ui_hint_zh': ('', ZH, 20, None, 0, 320, 180, 2.0, 0),   # 11-27 提示碑（横向两栏：左图示 / 右字）   # 空白名牌：选关时刻上关名（TMP 刻字）
     'ui_tier1_zh': ('I', EN, 20, 700, 0.12, 0, 0, 2.4, 0),
     'ui_tier2_zh': ('II', EN, 20, 700, 0.12, 0, 0, 2.4, 0),
     'ui_tier3_zh': ('III', EN, 20, 700, 0.12, 0, 0, 2.4, 0),

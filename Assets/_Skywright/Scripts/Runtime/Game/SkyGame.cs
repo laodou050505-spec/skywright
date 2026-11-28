@@ -29,10 +29,20 @@ namespace Skywright
         public GameState state;
         public float hold;
         public LevelDef Level { get; private set; }
-        public float Progress => Level == null ? 0 : tower.Height / TargetHeight;
-        /// <summary>本局实际目标高度：同一关连输两次以上，目标降 10%（11-27 用户：别让玩家卡住）。无尽不放宽</summary>
-        public float TargetHeight => Level == null ? 1f : Level.targetHeight * (Eased ? 0.9f : 1f);
-        /// <summary>这一局是“连输后放宽”的一局（目标 -10%、多送一次冻结）</summary>
+        /// <summary>进度：闯关 = 塔高 / 目标；无尽 = 这一层里走了多少（上一道刻度 → 下一道刻度），标尺和鼓灯每层从底下重新长</summary>
+        public float Progress => Level == null ? 0 : Endless ? Mathf.Max(0f, (tower.Height - EndlessMark(EndlessStage - 1)) / (EndlessMark(EndlessStage) - EndlessMark(EndlessStage - 1))) : tower.Height / TargetHeight;
+        /// <summary>无尽第 s 道刻度的塔高（s = −1 是桌面）：第一道 18 cm，之后每 7 cm 一道（塔会往井里沉，可以一直长）</summary>
+        public static float EndlessMark(int s) => s < 0 ? 0f : 0.18f + 0.07f * s;
+        public float EndlessTarget => EndlessMark(EndlessStage);
+        /// <summary>无尽这一局塔最高长到多少（米）</summary>
+        public float EndlessBest { get; private set; }
+        /// <summary>无尽升层（参数 = 新的层号，1 起）</summary>
+        public System.Action<int> onMilestone;
+        /// <summary>上一次升层的时刻（井圈刻铭闪亮用）</summary>
+        [System.NonSerialized] public float milestoneTime = -100f;
+        /// <summary>本局实际目标高度：同一关连输三次以后，目标降 5%（11-27 用户：第二次重来不降，第三次失败后才降、只降一点点）</summary>
+        public float TargetHeight => Level == null ? 1f : Endless ? EndlessTarget : Level.targetHeight * (Eased ? 0.95f : 1f);
+        /// <summary>这一局是“连输三次后放宽”的一局（目标 −5%）</summary>
         public bool Eased { get; private set; }
         public static int LossStreak(int lv) => PlayerPrefs.GetInt("sw_loss_" + lv, 0);
         public int LivesLeft => Mathf.Max(0, (TestLives > 0 ? TestLives : G.lives) - tower.fallenCount - carriedFallen);
@@ -110,6 +120,7 @@ namespace Skywright
         public bool Paused { get; private set; }
 #if UNITY_EDITOR
         public void DebugSetState(GameState s) => SetState(s);
+        public void DebugNextTier() { if (Endless) NextTier(); }
         /// <summary>编辑器自检：用当前的塔直接走胜利流程（破顶 → 结算 / 结局），不必真的叠到目标</summary>
         public void DebugWin() { if (state is GameState.Playing or GameState.Holding) StartCoroutine(Win()); }
 #endif
@@ -142,12 +153,28 @@ namespace Skywright
 
         public void StartLevel(int i) { ClearPause(); Endless = false; carriedFallen = 0; Begin(Levels.Get(Mathf.Clamp(i, 0, Levels.All.Count - 1)), Mathf.Clamp(i, 0, Levels.All.Count - 1)); }
 
-        /// <summary>无尽模式第 stage 层：目标逐层升高；掉块数跨层累计（一共 3 条命）</summary>
-        public void StartEndless(int stage, int fallenSoFar)
+        /// <summary>无尽模式：一局到底不重开；塔每长过一道刻度升一层、换石料；掉 3 块结束</summary>
+        public void StartEndless()
         {
             ClearPause();
-            Endless = true; EndlessStage = stage; carriedFallen = fallenSoFar;
-            Begin(Levels.Endless(stage), levelIndex);
+            Endless = true; EndlessStage = 0; EndlessBest = 0; carriedFallen = 0;
+            Begin(Levels.EndlessSeg(0), levelIndex);
+        }
+
+        void EndlessUpdate()
+        {
+            EndlessBest = Mathf.Max(EndlessBest, tower.Height);
+            if (Progress >= 1f) NextTier();
+        }
+
+        void NextTier()
+        {
+            EndlessStage++;
+            Level = Levels.EndlessSeg(EndlessStage);
+            spawner.SwitchBag(Level, seed + EndlessStage * 31);
+            if (wind) wind.Delay(9f);
+            Debug.Log($"[SW] 无尽升层 → 第 {EndlessStage + 1} 层 {Level.zh}  塔高 {tower.Height * 100:0.0}cm  下一道 {EndlessTarget * 100:0}cm");
+            onMilestone?.Invoke(EndlessStage);
         }
 
         /// <summary>设置页调天花板高度（读不到扫描时用）：存下来，下次启动也用</summary>
@@ -163,7 +190,7 @@ namespace Skywright
             StopAllCoroutines();
             levelIndex = idx;
             Level = def;
-            Eased = idx >= 0 && !Endless && LossStreak(idx) >= 2;
+            Eased = idx >= 0 && !Endless && LossStreak(idx) >= 3;
             tower.EndBurst();
             tower.topTarget = TopTarget();
             tower.ResetTower();
@@ -230,7 +257,8 @@ namespace Skywright
             if (state == GameState.Playing)
             {
                 if (LivesLeft <= 0) { Lose(); return; }
-                if (Progress >= 1f) { hold = 0; belowT = 0; SetState(GameState.Holding); }
+                if (Endless) EndlessUpdate();
+                else if (Progress >= 1f) { hold = 0; belowT = 0; SetState(GameState.Holding); }
                 else if (spawner.OutOfPieces && !spawner.current && tower.Settled) Lose();
             }
             else if (state == GameState.Holding)

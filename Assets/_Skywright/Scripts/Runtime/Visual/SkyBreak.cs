@@ -65,19 +65,22 @@ namespace Skywright
             shock = sq.transform; shock.SetParent(transform, false); shock.position = new Vector3(g.wellCenter.x, g.tableTop + 0.004f, g.wellCenter.z); shock.rotation = Quaternion.Euler(90, 0, 0);
             sq.GetComponent<Renderer>().sharedMaterial = shockMat; sq.SetActive(false);
             // 天花板下的云团
-            var cmat = A.Cloud(A.dustAtlas ? A.dustAtlas : A.clouds[0], new Color(1.05f, 1.04f, 1.02f, 0.32f), 0.12f);   // 写实烟雾团（照片质感）比画出来的云更像真的云气；低透明度：很多片叠成一层云气，看不出单片轮廓
+            // 11-27 用户：天上的云一块一块的不好看 —— 原来是照片烟团（边缘一圈抠图灰边、轮廓清楚），开局每秒只发 0.6 片，散成一朵朵补丁。
+            //   改成柔边云气图集（边缘高斯淡出、没有轮廓），一直保持 100 片左右低透明度互相重叠，连成一整圈云海；进度只让它更亮更密一点
+            var cmat = A.Cloud(A.cloudWisps ? A.cloudWisps : A.dustAtlas ? A.dustAtlas : A.clouds[0], new Color(1.05f, 1.04f, 1.02f, A.cloudWisps ? 0.30f : 0.32f), 0.12f);   // 写实烟雾团（照片质感）比画出来的云更像真的云气；低透明度：很多片叠成一层云气，看不出单片轮廓
             cmat.SetFloat("_Fade", 0.5f);   // 离眼睛近的云淡出，不糊成光斑
             // 11-27 用户（图 1：头显里云不能有明显截面）：原来云片中心在天花板下 16 cm、云片 45～90 cm 大，上半截伸过天花板被遮挡面切出直边，
             //   逐像素按高度淡出又在云片中间画出一道横线。改为云片整片都在天花板下（中心下 32 cm、云片 30～55 cm → 最高离天花板 ≥ 4 cm），不再按高度淡出
-            clouds = Scenery.MakeParticles("CeilingClouds", root, cmat, 70);
+            clouds = Scenery.MakeParticles("CeilingClouds", root, cmat, 160);
             clouds.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard;   // 正对视线：一团团浮在天花板下（平铺会像墙纸贴纸）
-            if (A.dustAtlas) Scenery.CloudSheet(clouds, 2, 2, 3);   // 圆团 / 低铺两种；画出来的积云 / 卷云悬在真实房间里像剪纸、像笔刷
-            clouds.transform.localPosition = new Vector3(0, -0.32f, 0);
-            var cm = clouds.main; cm.startLifetime = new ParticleSystem.MinMaxCurve(9f, 14f); cm.startSize = new ParticleSystem.MinMaxCurve(0.30f, 0.55f);
+            if (A.cloudWisps) Scenery.CloudSheet(clouds, 2, 0, 3); else if (A.dustAtlas) Scenery.CloudSheet(clouds, 2, 2, 3);
+            clouds.transform.localPosition = new Vector3(0, -0.30f, 0);   // 云片最大 56 cm：上沿离天花板 ≥ 2 cm（而且贴图边缘本来就淡到 0，不会切出直边）
+            var cm = clouds.main; cm.startLifetime = new ParticleSystem.MinMaxCurve(10f, 15f); cm.startSize = new ParticleSystem.MinMaxCurve(0.38f, 0.56f);
+            cm.duration = 15f; cm.prewarm = true;   // 一开场就是满满一圈（不从零开始长）
             cm.startSpeed = new ParticleSystem.MinMaxCurve(0.004f, 0.012f); cm.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2);
             cm.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 1f, 1f), new Color(1f, 0.96f, 0.9f));
-            var ce = clouds.emission; ce.rateOverTime = 0;
-            var cs = clouds.shape; cs.shapeType = ParticleSystemShapeType.Circle; cs.radius = 1.0f; cs.radiusThickness = 0.3f;   // 只在外圈聚一圈，中间留出天花板（看得见预告的铭文环）
+            var ce = clouds.emission; ce.rateOverTime = 8f;
+            var cs = clouds.shape; cs.shapeType = ParticleSystemShapeType.Circle; cs.radius = 1.15f; cs.radiusThickness = 0.42f;   // 只在外圈聚一圈，中间留出天花板（看得见预告的铭文环）
             cs.rotation = new Vector3(-90, 0, 0);   // 圆环放平，贴着天花板
             var cr = clouds.rotationOverLifetime; cr.enabled = true; cr.z = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
             var cv = clouds.velocityOverLifetime; cv.enabled = true; cv.space = ParticleSystemSimulationSpace.Local; cv.orbitalY = 0f; cv.radial = 0f;
@@ -383,7 +386,7 @@ namespace Skywright
             }
             // 云团：按进度聚拢；稳住时加速旋转、变亮；破顶时吹散
             float prog = Mathf.Clamp01(game.Progress);
-            var ce = clouds.emission; ce.rateOverTime = broken ? 0 : (st == GameState.Holding ? 3.5f : 0.6f + 2.4f * prog);
+            var ce = clouds.emission; ce.rateOverTime = broken ? 0 : (st == GameState.Holding ? 11f : 7.5f + 2.5f * prog);
             cloudSpin = Mathf.MoveTowards(cloudSpin, st == GameState.Holding ? 0.35f : (st == GameState.Burst ? 0.6f : 0.05f), dt * 0.3f);
             var cv = clouds.velocityOverLifetime; cv.orbitalY = cloudSpin; cv.radial = broken ? 0.5f : 0f;
             // 预警：稳住期间天花板金圈 + 裂纹生长

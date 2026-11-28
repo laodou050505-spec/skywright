@@ -42,7 +42,7 @@ namespace Skywright
             foreach (var old in g.GetComponents<TestDriver>()) Destroy(old);
             var d = g.gameObject.AddComponent<TestDriver>();
             d.game = g; d.maxPieces = maxPieces; d.shotDir = shotDir; d.observe = observe;
-            g.StartLevel(level);
+            if (level < 0) g.flow.DebugEndless(); else g.StartLevel(level);   // −1 = 无尽
             d.StartCoroutine(d.Run());
             return d;
         }
@@ -67,6 +67,8 @@ namespace Skywright
 
         IEnumerator Run()
         {
+            float w0 = 0; while (game.state != GameState.Playing && w0 < 8f) { w0 += Time.deltaTime; yield return null; }   // 无尽从菜单进局要等巨神沉下去
+            if (game.Endless) game.onMilestone += st => Log($"  ★ 升到第 {st + 1} 层「{game.Level.zh}」 塔高 {game.tower.Height * 100:0.0}cm  掉 {game.tower.fallenCount}");
             Grabber.freeRotate = true;   // 机器人 = 理想玩家，角度完全跟手
             SimHands.scripted = true;
             var tower = game.tower; var sp = game.spawner; var cam = game.head.transform;
@@ -92,6 +94,13 @@ namespace Skywright
                 {
                     if (spells && spells.CanCast(Spell.Freeze) && wind.Warning && spells.Cast(Spell.Freeze)) Log("  起风预警：冻结塔顶");
                     float ww = 0; while (wind.Active && ww < 10f && game.state is GameState.Playing or GameState.Holding) { ww += Time.deltaTime; yield return null; }
+                }
+                // 11-28：塔顶是没冻住的弹簧 → 先冻住（真人看了提示也会这样）
+                if (spells && spells.CanCast(Spell.Freeze))
+                {
+                    Piece topP = null; float ty = -9;
+                    foreach (var q in tower.pieces) if (q && q.state is PieceState.Placed or PieceState.Frozen && q.WorldBounds().max.y > ty) { ty = q.WorldBounds().max.y; topP = q; }
+                    if (topP && topP.mat == Mat.Spring && topP.state != PieceState.Frozen && spells.Cast(Spell.Freeze)) Log("  塔顶是弹簧：冻结");
                 }
                 float wait = 0;
                 while ((!sp.current || sp.current.state != PieceState.Waiting) && wait < 6f && game.state is GameState.Playing or GameState.Holding) { wait += Time.deltaTime; yield return null; }

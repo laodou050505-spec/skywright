@@ -31,7 +31,7 @@ namespace Skywright.EditorTools
             var art = AssetDatabase.LoadAssetAtPath<UIArt>(ap);
             if (!art) { art = ScriptableObject.CreateInstance<UIArt>(); AssetDatabase.CreateAsset(art, ap); }
             string all = Loc.AllText() + CodeChars();   // 11-27：代码里直接拼的字（“第 Ⅷ 层”等）也收进字体，不然静态字体缺字显示成方框
-            art.fontZh = Font("SourceHanSerifCN-Bold.otf", "SW_FontZh", all, 2048);
+            art.fontZh = Font("SourceHanSerifCN-Bold.otf", "SW_FontZh", all, 2048, 60, 6);   // 11-28：72 pt / 留白 8 时 2048 图集只放得下约 530 字，已满（“厘”等补不进去显示方框）→ 60 pt / 留白 6 约 800 字
             art.fontEn = Font("Cinzel.ttf", "SW_FontEn", all, 1024);
             art.fontBrandEn = Font("Outfit[wght].ttf", "SW_FontBrandEn", "Tripo XR Developers MADE WITH", 512);
             art.fontBrandZh = Font("NotoSansSC-Bold.otf", "SW_FontBrandZh", "Tripo XR 出品", 512);
@@ -85,14 +85,14 @@ namespace Skywright.EditorTools
             return Missing();
         }
 
-        static TMP_FontAsset Font(string file, string name, string chars, int atlas)
+        static TMP_FontAsset Font(string file, string name, string chars, int atlas, int point = 72, int pad = 8)
         {
             string path = $"{Fonts}/{name}.asset";
             var old = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path); if (old) AssetDatabase.DeleteAsset(path);
             var src = AssetDatabase.LoadAssetAtPath<Font>($"{Fonts}/{file}");
-            var fa = TMP_FontAsset.CreateFontAsset(src, 72, 8, GlyphRenderMode.SDFAA, atlas, atlas, AtlasPopulationMode.Dynamic, false);
+            var fa = TMP_FontAsset.CreateFontAsset(src, point, pad, GlyphRenderMode.SDFAA, atlas, atlas, AtlasPopulationMode.Dynamic, false);
             fa.name = name;
-            fa.TryAddCharacters(chars, out _);
+            if (!fa.TryAddCharacters(chars, out var miss) && !string.IsNullOrEmpty(miss) && name == "SW_FontZh") Debug.LogWarning($"[SW] 中文字体缺字（图集放不下或源字体没有）：{miss}");   // 英文字体本来就没有中文字形，不报
             fa.atlasPopulationMode = AtlasPopulationMode.Static;   // 静态图集：真机上不需要源字体
             AssetDatabase.CreateAsset(fa, path);
             foreach (var t in fa.atlasTextures) { t.name = name + "_Atlas"; AssetDatabase.AddObjectToAsset(t, fa); }

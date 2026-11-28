@@ -27,6 +27,7 @@ MonoBehaviour:
   spark: {fileID: 2800000, guid: 0bf0fc437ddfc467f9875937e8945df1, type: 3}
   beam: {fileID: 2800000, guid: a8bf5cad823b94eb8b79acef50aa0fb2, type: 3}
   ring: {fileID: 2800000, guid: 9a0823467d6964dfda609de72a4eca45, type: 3}
+  flameSheet: {fileID: 2800000, guid: a2b3d15db7c7d45c4a18e1f27babe752, type: 3}
   platformAlbedo: {fileID: 2800000, guid: 5e5008bc96cbe4ca0aeee543f165737d, type: 3}
   platformMs: {fileID: 2800000, guid: 4dc3f3d26b34549e48a8880e2ee3f1f0, type: 3}
   platformNormal: {fileID: 2800000, guid: c3e9d08e531e04a349588fbf94fb7ebe, type: 3}
@@ -41,6 +42,7 @@ MonoBehaviour:
   - {fileID: 2800000, guid: 322bafa3e3fef4340aa79d5007b380c8, type: 3}
   - {fileID: 2800000, guid: dde60a06aaef84884a9ae3818ba56ffd, type: 3}
   cloudAtlas: {fileID: 2800000, guid: b25c7ee41a19a44969120c0f3fbb84ce, type: 3}
+  cloudWisps: {fileID: 2800000, guid: 8744baf3a54bf4f40bc3ce7fbc4f28e5, type: 3}
   dustAtlas: {fileID: 2800000, guid: 71058d4088ce1465997fd5826594bed4, type: 3}
   glow: {fileID: 4800000, guid: 84ab4675afbab40018f3d980c14f31af, type: 3}
   rune: {fileID: 4800000, guid: 6e86b285622d34a308b6dff9441f56e3, type: 3}
@@ -48,3 +50,4 @@ MonoBehaviour:
   skyHole: {fileID: 4800000, guid: 808978d0f7d1b46a38206d3674a14f8c, type: 3}
   ceilingOccluder: {fileID: 4800000, guid: 5ddc443d3bfc04a63bb9771a2fd0e075, type: 3}
   crack: {fileID: 4800000, guid: 98c53304bd36845028160c33c8c98baf, type: 3}
+  coals: {fileID: 4800000, guid: b28ce94afb20640c49f42d4e3c47dbc4, type: 3}

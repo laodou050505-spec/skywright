@@ -68,6 +68,9 @@ namespace Skywright
             if (loop) loop.volume = Mathf.MoveTowards(loop.volume, ph == Phase.Blow && !game.Paused ? 0.8f * Sfx.SfxVolume : 0f, Time.unscaledDeltaTime * 0.8f);   // 暂停时 deltaTime = 0，原来音量卡住、风声一直响
         }
 
+        /// <summary>无尽升层演出期间别马上起风（空闲时把下次起风推到 s 秒后）</summary>
+        public void Delay(float s) { if (ph == Phase.Idle) nextIn = Mathf.Max(nextIn, s); }
+
         void Enter(Phase p)
         {
             ph = p;

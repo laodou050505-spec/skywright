@@ -2,6 +2,7 @@
 // 云口（云团 + 月桂花环 + 金色微粒）、标尺（爱奥尼克柱座 + 金杖 + 月桂滑环）、三座鎏金火盆（命）。
 // 透视（MR）约束：不用后处理；半透明一律预乘混合（Skywright/Glow），alpha 才对。
 using UnityEngine;
+using System.Collections.Generic;
 
 namespace Skywright
 {
@@ -21,9 +22,10 @@ namespace Skywright
         Light sun, wellLight;
         Transform laurelT; Vector3 wellC;
         readonly Transform[] mistDiscs = new Transform[6];
-        const int NB = 5;   // 11-27 降难度：命数 3 → 5，火盆五座
-        readonly ParticleSystem[] flames = new ParticleSystem[NB], smokes = new ParticleSystem[NB];
-        readonly float[] flameK = { 1, 1, 1, 1, 1 };
+        const int NB = 3;   // 三座火盆 = 三条命（11-27 试过五座，用户：还是三座）
+        readonly ParticleSystem[] flames = new ParticleSystem[NB], smokes = new ParticleSystem[NB], sparks = new ParticleSystem[NB];
+        readonly Material[] coalMats = new Material[NB];
+        readonly float[] flameK = { 1, 1, 1 };
         readonly Transform[] glows = new Transform[NB];
         readonly AudioSource[] fireSnd = new AudioSource[NB]; float fireScale0 = 1f;   // 火盆燃烧声（CC0 壁炉录音循环，3D）
         int lives = NB;
@@ -272,20 +274,49 @@ namespace Skywright
             // 火盆：玩家这一侧排成一行
             for (int i = 0; i < NB; i++)
             {
-                var b = new GameObject("Brazier" + i).transform; b.SetParent(r, false); b.localPosition = i < 3 ? new Vector3(-0.07f + i * 0.07f, 0, -0.10f) : new Vector3(-0.035f + (i - 3) * 0.07f, 0, -0.16f);   // 火盆 6 cm 宽：前三后二错开两排（梅花），中心间距 7 cm，不互相插
+                var b = new GameObject("Brazier" + i).transform; b.SetParent(r, false); b.localPosition = new Vector3(-0.07f + i * 0.07f, 0, -0.10f);   // 火盆 6 cm 宽，一排三座，中心间距 7 cm（不互相插）
                 var bm = new GameObject("mesh"); bm.transform.SetParent(b, false); bm.transform.localPosition = new Vector3(-0.6f * U, 0, -0.6f * U);
                 bm.AddComponent<MeshFilter>().sharedMesh = A.brazier; bm.AddComponent<MeshRenderer>().sharedMaterial = A.brazierMat;
-                var f = Particles("Flame", b, A.Glow(A.flame, new Color(2.2f, 1.25f, 0.5f, 0.9f), 0.85f), 40);
-                f.transform.localPosition = new Vector3(0, 1.0f * U, 0);
-                var fm = f.main; fm.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.8f); fm.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.045f);
-                fm.startSpeed = new ParticleSystem.MinMaxCurve(0.03f, 0.06f); fm.simulationSpace = ParticleSystemSimulationSpace.World;
-                var fe = f.emission; fe.rateOverTime = 38;
-                var fs = f.shape; fs.shapeType = ParticleSystemShapeType.Cone; fs.angle = 6f; fs.radius = 0.01f; fs.rotation = new Vector3(-90, 0, 0);   // 锥形朝上
-                var sol = f.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0, 1, 1, 0.3f));
-                var fn = f.noise; fn.enabled = true; fn.strength = 0.012f; fn.frequency = 4f;
-                FadeInOut(f, 0.15f);
-                f.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard;
+                // 11-27 重做火（用户：火的效果不好看 —— 原来是同一张尖锥贴图一颗颗往上冒，一排排小尖角、盆里空的）：
+                //   ① 盆里一堆焦黑炭块，缝隙里透出呼吸流动的橙红余火（SW_Coals，不透明）；
+                //   ② 火舌用 16 帧序列帧（冒出 → 拉长翻卷 → 顶端断开散掉），每颗随机左右翻转、轻微倾斜，根部白黄、身子橙、尾巴暗红；
+                //   ③ 偶尔几粒火星打着旋往上飘。熄灭时三样一起慢慢弱下去，炭冷成灰黑。
+                var coal = new GameObject("Coals"); coal.transform.SetParent(b, false);
+                coal.AddComponent<MeshFilter>().sharedMesh = CoalBed(11 + i);
+                var cm = A.coals ? new Material(A.coals) { enableInstancing = true } : A.brazierMat;
+                coal.AddComponent<MeshRenderer>().sharedMaterial = cm; coalMats[i] = A.coals ? cm : null;
+                var f = Particles("Flame", b, A.Glow(A.flameSheet ? A.flameSheet : A.flame, new Color(1.9f, 1.35f, 0.95f, 1f), 0.8f), 30);
+                f.transform.localPosition = new Vector3(0, 0.044f, 0);
+                var fm = f.main; fm.startLifetime = new ParticleSystem.MinMaxCurve(0.55f, 0.85f); fm.startSize = new ParticleSystem.MinMaxCurve(0.030f, 0.046f);
+                fm.startSpeed = new ParticleSystem.MinMaxCurve(0.012f, 0.028f); fm.simulationSpace = ParticleSystemSimulationSpace.World;
+                fm.startRotation = new ParticleSystem.MinMaxCurve(-0.14f, 0.14f);
+                var fe = f.emission; fe.rateOverTime = 16;
+                var fs = f.shape; fs.shapeType = ParticleSystemShapeType.Circle; fs.radius = 0.011f; fs.rotation = new Vector3(-90, 0, 0); fs.radiusThickness = 1f;
+                if (A.flameSheet) { var ft = f.textureSheetAnimation; ft.enabled = true; ft.mode = ParticleSystemAnimationMode.Grid; ft.numTilesX = 4; ft.numTilesY = 4; ft.frameOverTime = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0, 1, 1)); ft.cycleCount = 1; }
+                var sol = f.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0, 0.75f), new Keyframe(0.35f, 1f), new Keyframe(1, 0.85f)));
+                var fcl = f.colorOverLifetime; fcl.enabled = true;
+                var fg = new Gradient(); fg.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.95f, 0.85f), 0), new GradientColorKey(new Color(1f, 0.78f, 0.5f), 0.45f), new GradientColorKey(new Color(0.85f, 0.32f, 0.12f), 1) },
+                    new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, 0.12f), new GradientAlphaKey(0.9f, 0.6f), new GradientAlphaKey(0, 1) });
+                fcl.color = fg;
+                var fn = f.noise; fn.enabled = true; fn.strength = 0.008f; fn.frequency = 3f; fn.scrollSpeed = 0.6f;
+                var fr = f.GetComponent<ParticleSystemRenderer>(); fr.renderMode = ParticleSystemRenderMode.Billboard;
+                fr.pivot = new Vector3(0, 0.38f, 0);   // 火舌根部落在炭上（序列帧里火的根在格子下方）
+                fr.flip = new Vector3(0.5f, 0, 0);     // 一半左右翻转，不会每颗都往同一边歪
+                fr.sortingFudge = 2f;
                 f.Play(); flames[i] = f;
+                var spk = Particles("Sparks", b, A.Glow(A.spark, new Color(2.6f, 1.5f, 0.6f, 1f), 1f), 16);
+                spk.transform.localPosition = new Vector3(0, 0.046f, 0);
+                var sm = spk.main; sm.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.5f); sm.startSize = new ParticleSystem.MinMaxCurve(0.0022f, 0.0038f);
+                sm.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.11f); sm.simulationSpace = ParticleSystemSimulationSpace.World; sm.gravityModifier = -0.015f;
+                var se = spk.emission; se.rateOverTime = 2.5f;
+                var ss = spk.shape; ss.shapeType = ParticleSystemShapeType.Cone; ss.angle = 14f; ss.radius = 0.01f; ss.rotation = new Vector3(-90, 0, 0);
+                var sn = spk.noise; sn.enabled = true; sn.strength = 0.05f; sn.frequency = 2.2f; sn.scrollSpeed = 0.8f;
+                var scl = spk.colorOverLifetime; scl.enabled = true;
+                var sg = new Gradient(); sg.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.9f, 0.6f), 0), new GradientColorKey(new Color(1f, 0.45f, 0.12f), 0.5f), new GradientColorKey(new Color(0.6f, 0.12f, 0.03f), 1) },
+                    new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(0.9f, 0.6f), new GradientAlphaKey(0, 1) });
+                scl.color = sg;
+                var sr = spk.GetComponent<ParticleSystemRenderer>(); sr.renderMode = ParticleSystemRenderMode.Stretch; sr.velocityScale = 0.06f; sr.lengthScale = 1.2f;
+                spk.Play(); sparks[i] = spk;
                 // 火光：一团常驻的柔光（随火苗大小变化）
                 var gl = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(gl.GetComponent<Collider>()); gl.name = "FireGlow";
                 gl.transform.SetParent(b, false); gl.transform.localPosition = new Vector3(0, 1.4f * U, 0); gl.transform.localScale = Vector3.one * 0.09f;
@@ -344,6 +375,7 @@ namespace Skywright
                 bool on = i < n, was = i < lives;
                 if (was && !on && smokes[i]) { smokes[i].Play(); Sfx.Play("life_lost", smokes[i].transform.position, 0.8f); }
                 if (on && !flames[i].isPlaying) flames[i].Play();
+                if (on && sparks[i] && !sparks[i].isPlaying) sparks[i].Play();
             }
             lives = n;
         }
@@ -357,7 +389,7 @@ namespace Skywright
             {
                 var a = fireSnd[i]; if (!a) continue;
                 float sc = Mathf.Clamp01(a.transform.lossyScale.y / fireScale0);
-                float want = (i < lives ? 0.14f : 0f) * Sfx.SfxVolume * sc;   // 五座一起响：每座调轻
+                float want = (i < lives ? 0.2f : 0f) * Sfx.SfxVolume * sc;
                 a.volume = Mathf.MoveTowards(a.volume, want, Time.unscaledDeltaTime / 1.5f * 0.22f);
             }
             // 刻铭：平时微光；接近目标渐亮；稳住时越来越亮；爆发时全亮；失败时暗下去
@@ -368,6 +400,7 @@ namespace Skywright
                 GameState.Lost => 0.12f,
                 _ => 0.45f + 0.45f * Mathf.Clamp01(game.Progress),
             };
+            target += 2.2f * Mathf.Exp(-(Time.time - game.milestoneTime) * 1.3f);   // 无尽升层：刻铭亮一下再慢慢回落
             runeGlow = Mathf.Lerp(runeGlow, target, 1 - Mathf.Exp(-dt * 3f));
             if (runeMat) { runeMat.SetFloat("_Glow", runeGlow); runeMat.SetFloat("_Flow", game.state == GameState.Holding ? 1f : 0.3f); }
             if (wellLight) wellLight.intensity = 1.3f + 0.5f * runeGlow + 0.08f * Mathf.Sin(Time.time * 2.1f);
@@ -414,8 +447,10 @@ namespace Skywright
             {
                 if (!flames[i]) continue;
                 float k = Mathf.MoveTowards(flameK[i], i < lives ? 1f : 0f, dt * 1.6f); flameK[i] = k;
-                var e = flames[i].emission; e.rateOverTime = 38 * k;
+                var e = flames[i].emission; e.rateOverTime = 16 * k;
                 var m = flames[i].main; m.startSizeMultiplier = 0.038f * Mathf.Max(0.2f, k);
+                if (sparks[i]) { var se = sparks[i].emission; se.rateOverTime = 2.5f * k; }
+                if (coalMats[i]) coalMats[i].SetFloat("_Heat", Mathf.MoveTowards(coalMats[i].GetFloat("_Heat"), i < lives ? 1f : 0.06f, dt * (i < lives ? 0.8f : 0.25f)));   // 熄灭：炭火 4 秒慢慢冷成灰黑
                 if (glows[i]) { glows[i].localScale = Vector3.one * 0.09f * k * (1f + 0.08f * Mathf.Sin(Time.time * 9f + i)); if (Camera.main) glows[i].rotation = Quaternion.LookRotation(glows[i].position - Camera.main.transform.position); }
             }
             // 深处的块不画（井身只有 shaftDepth 深，再往下会从地板穿出来）
@@ -524,6 +559,53 @@ namespace Skywright
         }
 
         public static ParticleSystem MakeParticles(string name, Transform parent, Material mat, int max) => Particles(name, parent, mat, max);
+
+        /// <summary>一盆炭：十来块不规则多面体（八面体细分一次再随机推拉顶点，平直着色），中间高、四周低地堆在碗底；
+        ///   顶点色 A = “里面”程度（每块炭的下半部、整堆的中心底部更接近 1），着色器用它让缝隙里的余火更亮</summary>
+        static Mesh CoalBed(int seed)
+        {
+            var rnd = new System.Random(seed);
+            float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+            var vs = new List<Vector3>(); var cs = new List<Color>(); var ts = new List<int>();
+            Vector3[] oct = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
+            int[,] faces = { { 2, 4, 0 }, { 2, 0, 5 }, { 2, 5, 1 }, { 2, 1, 4 }, { 3, 0, 4 }, { 3, 5, 0 }, { 3, 1, 5 }, { 3, 4, 1 } };
+            var lumps = new List<(Vector3 c, float s)>();
+            for (int k = 0; k < 3; k++) { float a = k * 2.094f + R(-0.4f, 0.4f); lumps.Add((new Vector3(Mathf.Cos(a) * 0.0035f, 0.0445f, Mathf.Sin(a) * 0.0035f), R(0.0055f, 0.0068f))); }
+            for (int k = 0; k < 7; k++) { float a = k * 0.8976f + R(-0.25f, 0.25f); lumps.Add((new Vector3(Mathf.Cos(a) * 0.0088f, 0.0428f, Mathf.Sin(a) * 0.0088f), R(0.0048f, 0.0060f))); }
+            for (int k = 0; k < 10; k++) { float a = k * 0.6283f + 0.3f + R(-0.2f, 0.2f); lumps.Add((new Vector3(Mathf.Cos(a) * 0.0165f, 0.0468f, Mathf.Sin(a) * 0.0165f), R(0.0042f, 0.0054f))); }
+            // 炭灰底：一片暗红发光的圆盘铺在炭块下面（11-27 量过碗内壁：39 mm 高处半径 15、47 mm 处 23；盘沿 16.5 mm 埋进内壁、不穿出外壁），炭块缝隙里看到的是火，不是盆底的金
+            { int n0 = vs.Count; vs.Add(new Vector3(0, 0.0405f, 0)); cs.Add(new Color(1, 1, 1, 1f));
+              for (int k = 0; k <= 24; k++) { float a = k * Mathf.PI * 2 / 24; vs.Add(new Vector3(Mathf.Cos(a) * 0.0165f, 0.042f, Mathf.Sin(a) * 0.0165f)); cs.Add(new Color(1, 1, 1, 0.85f)); }
+              for (int k = 0; k < 24; k++) { ts.Add(n0); ts.Add(n0 + 2 + k); ts.Add(n0 + 1 + k); } }
+            foreach (var (c, sz) in lumps)
+            {
+                // 细分一次：每个三角形拆成 4 个，新顶点归一化到球面，再整体随机推拉成不规则的炭块
+                var jit = new Dictionary<Vector3, float>();
+                float J(Vector3 d) { if (!jit.TryGetValue(d, out var v)) { v = R(0.72f, 1.18f); jit[d] = v; } return v; }
+                var squash = new Vector3(R(0.9f, 1.35f), R(0.55f, 0.8f), R(0.9f, 1.35f));
+                var rot = Quaternion.Euler(R(-20, 20), R(0, 360), R(-20, 20));
+                Vector3 P(Vector3 d) { d = d.normalized; return c + rot * Vector3.Scale(d * J(new Vector3(Mathf.Round(d.x * 1000), Mathf.Round(d.y * 1000), Mathf.Round(d.z * 1000))), squash) * sz; }
+                for (int f = 0; f < 8; f++)
+                {
+                    Vector3 a = oct[faces[f, 0]], b = oct[faces[f, 1]], d = oct[faces[f, 2]];
+                    Vector3 ab = (a + b) * 0.5f, bd = (b + d) * 0.5f, da = (d + a) * 0.5f;
+                    foreach (var tri in new[] { (a, ab, da), (ab, b, bd), (da, bd, d), (ab, bd, da) })
+                    {
+                        var p0 = P(tri.Item1); var p1 = P(tri.Item2); var p2 = P(tri.Item3);
+                        int n = vs.Count; vs.Add(p0); vs.Add(p1); vs.Add(p2);
+                        foreach (var p in new[] { p0, p1, p2 })
+                        {
+                            float under = Mathf.Clamp01((c.y - p.y) / sz * 0.9f + 0.35f);              // 每块炭的下半部
+                            float mid = Mathf.Clamp01(1f - new Vector2(p.x, p.z).magnitude / 0.022f) * 0.4f;   // 整堆中心
+                            cs.Add(new Color(1, 1, 1, Mathf.Clamp01(under + mid)));
+                        }
+                        ts.Add(n); ts.Add(n + 1); ts.Add(n + 2);
+                    }
+                }
+            }
+            var m = new Mesh { name = "SW_CoalBed" }; m.SetVertices(vs); m.SetColors(cs); m.SetTriangles(ts, 0); m.RecalculateNormals(); m.RecalculateBounds();
+            return m;
+        }
 
         static ParticleSystem Particles(string name, Transform parent, Material mat, int max)
         {

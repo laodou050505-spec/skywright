@@ -15,7 +15,7 @@ namespace Skywright
         readonly List<Item> queue = new();
         Item cur; CoverStone stone; LocText title, body; Transform leftRoot; Material iconMat;
         float shownT, showK, hideK; bool leaving;
-        const float S = 1.15f;
+        const float S = HintLayout.S;
         static readonly Color Ink = new Color(0.46f, 0.29f, 0.09f);
         // 计数名牌（块数上限的关）
         CoverStone countPlate; LocText countText; int lastCount = -2;
@@ -39,8 +39,8 @@ namespace Skywright
             queue.Clear(); if (cur != null) leaving = true;
             var lv = game.Level; if (lv == null) return;
             // 连输两次后这一局放宽：每次都提示（不记“看过”），玩家知道不是自己变强了
-            if (game.Eased) { var e = new Item { key = "eased", title = "再试一次", body = "这一层放宽了一些：\n目标矮了一成，\n还多给一枚\n雪花符文", glyphs = true, repeat = true }; queue.Insert(0, e); }
-            if (lv.wind && !game.Endless) Enqueue(new Item { key = "freeze", title = "雪花符文", body = "罗马柱前亮着\n一枚雪花符文；\n捏一下，塔顶会动的\n块就被冻住。\n起风前用最好", glyphs = true, done = () => game.spells && !game.spells.AnyReady });
+            if (game.Eased) { var e = new Item { key = "eased", title = "再试一次", body = "这一层放宽了一点：\n目标矮了一些，\n慢慢来", icon = UIArt.I ? UIArt.I.tutGoal : null, repeat = true }; queue.Insert(0, e); }
+            if (lv.wind && !game.Endless) Enqueue(new Item { key = "freeze", title = "雪花符文", body = "罗马柱前亮着雪花符文，\n捏一下，塔顶会动的\n块就被冻住；\n起风前用最好", glyphs = true, done = () => game.spells && !game.spells.AnyReady });
             if (lv.pieceLimit > 0) Enqueue(new Item { key = "limit", title = "精打细算", body = "这一层只有 {0} 块，\n云口下面刻着\n还剩几块；\n每一块都要放稳", args = new object[] { lv.pieceLimit }, icon = UIArt.I ? UIArt.I.tutLimit : null });
             if (lv.fixedSequence != null) Enqueue(new Item { key = "order", title = "定数", body = "这一层出块顺序固定；\n看云口旁的预告块，\n提前想好放哪", icon = UIArt.I ? UIArt.I.tutOrder : null });
             lastCount = -2;
@@ -55,7 +55,7 @@ namespace Skywright
                 case Mat.Glue: t = "琥珀块"; b = "琥珀块落下一秒后，\n会粘住碰到的块；\n压在晃的地方，\n塔就稳了"; break;
                 case Mat.Balloon: t = "云石"; b = "云石很轻，\n会慢慢往上浮；\n放在塔的上面，\n别垫在底下"; break;
                 case Mat.Iron: t = "铁块"; b = "铁块很重，\n放在塔的下面，\n塔就更稳"; break;
-                case Mat.Spring: t = "弹簧块"; b = "弹簧块会把\n落在它上面的块\n弹起来；\n别往它上面放"; break;
+                case Mat.Spring: t = "弹簧块"; b = "落在弹簧块上的块\n会被弹起来；\n别往它上面放，\n冻住它就不弹了"; break;
                 case Mat.Gold: t = "金球"; b = "把金球放稳，\n就攒下一份能量；\n罗马柱前的符文\n会亮起来"; break;
                 default: return null;
             }
@@ -80,13 +80,14 @@ namespace Skywright
             }
             else if (cur != null && !leaving) leaving = true;
             // ── 显示 ──
-            if (cur == null && queue.Count > 0 && playing && game.state == GameState.Playing && !(flow && flow.TutorialRunning)) Show(queue[0]);
+            bool mile = flow && flow.MilestoneShowing;   // 无尽升层名牌在同一位置：先让它
+            if (cur == null && queue.Count > 0 && playing && game.state == GameState.Playing && !(flow && flow.TutorialRunning) && !mile) Show(queue[0]);
             if (cur != null)
             {
                 shownT += Time.deltaTime;
                 if (!leaving && (shownT > (cur.key is "spells" or "freeze" ? 12f : 9f) || (shownT > 5f && cur.done != null && cur.done()))) leaving = true;
                 showK = Mathf.MoveTowards(showK, leaving ? 0f : 1f, Time.unscaledDeltaTime / 0.6f);
-                hideK = Mathf.MoveTowards(hideK, game.state == GameState.Holding ? 1f : 0f, Time.unscaledDeltaTime / 0.3f);
+                hideK = Mathf.MoveTowards(hideK, game.state == GameState.Holding || mile ? 1f : 0f, Time.unscaledDeltaTime / 0.3f);
                 float e = showK * showK * (3f - 2f * showK), he = hideK * hideK * (3f - 2f * hideK);
                 if (stone)
                 {
@@ -103,21 +104,17 @@ namespace Skywright
         {
             queue.Remove(it); cur = it; shownT = 0; showK = 0; leaving = false; if (!it.repeat) MarkSeen(it.key);
             Sfx.Play("rune_ready", pos, 0.45f, 0.85f);   // 轻轻一声，提示有新东西
-            stone = StoneUI.Stone(transform, "IntroStele", "ui_tablet", pos, rot, S);
+            stone = HintLayout.Build(transform, "IntroStele", pos, rot, out title, out body, out var c);
             if (!stone) return;
-            title = UIKit.Carved(stone.transform, it.title, StoneUI.OnFace(stone, 0.23f, 0.156f, 0.152f, 0.0006f), 0.021f, 0.132f, TMPro.TextAlignmentOptions.Left);
-            body = UIKit.Carved(stone.transform, it.body, StoneUI.OnFace(stone, 0.23f, 0.156f, 0.080f, 0.0006f), 0.0118f, 0.132f, TMPro.TextAlignmentOptions.Left);
-            body.tmp.lineSpacing = 22f;
-            if (it.args != null) body.Set(it.body, it.args);
-            foreach (var lt in new[] { title, body }) { lt.color = Ink; lt.Apply(); }
+            title.Set(it.title);
+            if (it.args != null) body.Set(it.body, it.args); else body.Set(it.body);
             var A = PropArt.I;
-            var c = StoneUI.OnFace(stone, 0.23f, 0.042f, 0.100f, 0.0007f);
             if (it.mesh && it.mat)
             {
                 // 真实小模型：放在左栏前面 4 cm，缩到 6 cm 见方，慢慢转
                 leftRoot = new GameObject("Mini").transform; leftRoot.SetParent(stone.transform, false);
-                leftRoot.localPosition = c + new Vector3(-0.008f, 0, 0.028f);   // 往右栏收一点（本地 −x = 玩家看来往右），不探出碑的左缘
-                var b = it.mesh.bounds; float k = 0.042f / Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));   // 最长边 4.2 cm：在左栏里，不伸出碑外、不压字
+                leftRoot.localPosition = c + new Vector3(0, 0, 0.035f);   // 左栏正中、碑面前 3.5 cm
+                var b = it.mesh.bounds; float k = 0.055f / Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));   // 最长边 5.5 cm（左栏 96 mm 宽，转起来也不出栏）
                 var g = new GameObject("mesh"); g.transform.SetParent(leftRoot, false); g.transform.localScale = Vector3.one * k; g.transform.localPosition = -b.center * k;
                 g.AddComponent<MeshFilter>().sharedMesh = it.mesh; var gr = g.AddComponent<MeshRenderer>(); gr.sharedMaterial = it.mat; gr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // 不在碑面上投大影子
                 if (it.hasMat) PieceArt.ApplyTint(gr, it.matKind);   // 冰 / 琥珀 / 弹簧…的颜色是单独染的（和云口里那块一样）
@@ -130,22 +127,23 @@ namespace Skywright
                 {
                     var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(q.GetComponent<Collider>()); q.name = "Glyph" + i;
                     q.transform.SetParent(stone.transform, false);
-                    float dy = tex.Length == 1 ? 0f : (1 - i) * 0.048f;
+                    float dy = tex.Length == 1 ? 0f : (1 - i) * 0.05f;
                     q.transform.localPosition = c + new Vector3(0, dy, 0); q.transform.localRotation = Quaternion.Euler(0, 180f, 0);
-                    q.transform.localScale = Vector3.one * (tex.Length == 1 ? 0.07f : 0.044f);
+                    q.transform.localScale = Vector3.one * (tex.Length == 1 ? 0.085f : 0.046f);
                     // 符文贴图是“R = 笔画、G = 光晕”的数据图（透明度全是 1）→ 必须用符文着色器画（11-27：用发光着色器画成了黑绿方块）
                     var m = new Material(A.rune) { mainTexture = tex[i] };
-                    m.SetColor("_Color", new Color(Ink.r, Ink.g, Ink.b, 1f) * 1.6f); m.SetColor("_Halo", new Color(0.55f, 0.38f, 0.16f, 1f));
-                    m.SetFloat("_Glow", 1f); m.SetFloat("_Flow", 0f);
+                    m.SetColor("_Color", HintLayout.IconInk * 1.5f); m.SetColor("_Halo", new Color(0.55f, 0.38f, 0.16f).linear * 0.6f);   // 线性值（[HDR] 属性），和刻字同色
+                    m.SetFloat("_Glow", 1f); m.SetFloat("_Flow", 0f); m.SetFloat("_Opacity", 1f);   // 碑上的符文要和刻字一样实（井口刻铭仍是默认 0.6 的光）
                     q.GetComponent<Renderer>().sharedMaterial = m;
                 }
             }
             else if (it.icon && A)
             {
                 var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(q.GetComponent<Collider>()); q.name = "Icon";
-                q.transform.SetParent(stone.transform, false); q.transform.localPosition = c; q.transform.localRotation = Quaternion.Euler(0, 180f, 0); q.transform.localScale = Vector3.one * 0.066f;
-                q.GetComponent<Renderer>().sharedMaterial = A.Glow(it.icon, new Color(Ink.r, Ink.g, Ink.b, 1f), 0f);
+                q.transform.SetParent(stone.transform, false); q.transform.localPosition = c; q.transform.localRotation = Quaternion.Euler(0, 180f, 0); q.transform.localScale = Vector3.one * 0.09f;
+                q.GetComponent<Renderer>().sharedMaterial = A.Glow(it.icon, HintLayout.IconInk, 0f);
             }
+            HintLayout.Fit(stone, title, body);   // 图示建好以后再排：Fit 会把图示 + 文字整组左右居中
             Debug.Log("[SW] 新东西提示：" + it.key);
         }
 

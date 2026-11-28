@@ -84,6 +84,17 @@ namespace Skywright
             onSpawn?.Invoke(current);
         }
 
+        /// <summary>无尽升层：换一套石料袋（云口里等着的那块不动；预告块马上换成新袋的，让玩家一眼看到换了）</summary>
+        public void SwitchBag(LevelDef l, int seed)
+        {
+            level = l; bag = new Bag(l, seed);
+            if (!running || !preview) return;
+            Destroy(preview.gameObject);
+            var (s, m) = bag.Next();
+            preview = Piece.Create(s, m, transform); preview.transform.rotation = tower.Frame;
+            foreach (var c in preview.GetComponentsInChildren<Collider>()) c.enabled = false;
+        }
+
         /// <summary>善咒·换块：云口当前这块（没拿在手里的）化成云散掉，换成预告的下一块</summary>
         public bool SwapCurrent()
         {

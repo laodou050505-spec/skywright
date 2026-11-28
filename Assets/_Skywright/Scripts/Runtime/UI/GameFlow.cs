@@ -39,6 +39,7 @@ namespace Skywright
             pointer = gameObject.AddComponent<UIPointer>(); pointer.input = g.input; pointer.grabber = g.grabber;
             g.onState += OnState;
             g.onLevelStarted += OnLevelStarted;
+            g.onMilestone += OnMilestone;
             g.onPause += OnPause;
             BuildHud();
             { var ip = P(-0.04f, 0.58f, 0.22f); intro = IntroHints.Build(g, this, root, ip, FaceYaw(ip, 0f, -12f)); }   // 新东西第一次出现的提示（和教学碑同一位置）
@@ -326,9 +327,12 @@ namespace Skywright
         /// 台阶从近处往塔的方向一级级升，最常用的在最下最近；残碑立在最上面</summary>
         // 11-27 用户（图 2）：结算残碑插进标尺罗马柱、最上一级台阶插进破顶巨柱 → 整组往右前方挪：
         //   台阶左缘离巨柱轴 ≥ 27 cm（巨柱半径 16.7 cm），残碑背面离标尺柱（右 0.30、前 −0.04、半径 3.5 cm）≥ 6 cm；结局页也用这一组
-        internal Vector3 StackStep(int i) { float[] dx = { 0f, 0.01f, -0.006f }; return P(0.27f + dx[Mathf.Clamp(i, 0, 2)], 0.26f + 0.08f * i, -0.40f + 0.06f * i); }
+        // 11-27 用户：结算 / 暂停石阶离玩家太近、看不清（原来最低一级在眼睛右下 0.6 m、俯视约 65°，几乎在脚边）→
+        //   挪到标尺柱外侧（标尺柱在井口右 0.30、前 −0.04，7 cm 粗，赢了会一直长到天花板；第一次挪到右 0.36 时正好被它穿过）：
+        //   石阶中心右 0.56，左缘离柱子约 8 cm；最低一级离眼约 0.9 m、俯视约 32°，残碑俯视约 18°。手够不着时看着捏（石阶都支持）
+        internal Vector3 StackStep(int i) { float[] dx = { 0f, 0.01f, -0.006f }; return P(0.56f + dx[Mathf.Clamp(i, 0, 2)], 0.40f + 0.075f * i, -0.04f + 0.05f * i); }
         internal static readonly float[] StackYaw = { -2f, 1.5f, -1f };
-        internal Vector3 StackTitle(int n) => P(0.28f, 0.30f + 0.08f * n, -0.42f + 0.06f * n);
+        internal Vector3 StackTitle(int n) => P(0.57f, 0.44f + 0.075f * n, -0.06f + 0.05f * n);
 
         CoverStone InGameStack(string title, (string key, System.Action act)[] acts)
         {
@@ -348,7 +352,7 @@ namespace Skywright
                 if (pageRoot) StartCoroutine(Sink(pageRoot));
                 page = Page.Pause; pageRoot = new GameObject("Page_Pause").transform; pageRoot.SetParent(root, false);
                 BuildPause(); StartCoroutine(Rise(pageRoot));
-                if (HandInput.Sim) SimHands.Guide((P(0.28f, 0.36f, -0.33f) - game.head.transform.position).normalized, 1.6f);
+                if (HandInput.Sim) SimHands.Guide((P(0.50f, 0.48f, 0.0f) - game.head.transform.position).normalized, 1.6f);
             }
             else
             {
@@ -419,7 +423,7 @@ namespace Skywright
         void StartEndless()
         {
             InEndless = true; endlessStage = 0; endlessScore = 0; endlessFallen = 0;
-            StartCoroutine(EnterGame(() => game.StartEndless(0, 0)));
+            StartCoroutine(EnterGame(() => game.StartEndless()));
         }
 
         void OnLevelStarted()
@@ -444,14 +448,8 @@ namespace Skywright
         {
             if (s == GameState.Won)
             {
-                if (InEndless)
-                {
-                    int gain = Mathf.RoundToInt(game.Level.targetHeight * 100) + 20 * game.GoldPlaced;
-                    endlessScore += gain; endlessFallen += game.tower.fallenCount; endlessStage++;
-                    Sfx.Play2D("endless_layer", 0.8f);
-                    StartCoroutine(NextEndless());
-                }
-                else
+                // 无尽一局到底，不会“赢”（升层见 GameFlow.Endless.cs）
+                if (!InEndless)
                 {
                     if (game.levelIndex + 1 > Cleared) Cleared = game.levelIndex + 1;
                     if (game.levelIndex >= Levels.All.Count - 1) StartCoroutine(Ending());   // 第 12 关：小结局「天冠」（GameFlow.Ending.cs）
@@ -461,7 +459,6 @@ namespace Skywright
             if (s == GameState.Lost) { if (InEndless) { endlessFallen += game.tower.fallenCount; SaveScore(); } resultTimer = 1.8f; Sfx.Music(InEndless ? "music_endless" : "music_play", 0.35f); }   // 塔倒了：音乐压低、安静下来
         }
 
-        IEnumerator NextEndless() { yield return new WaitForSeconds(5f); if (InEndless && game.state == GameState.Won) game.StartEndless(endlessStage, endlessFallen); }
 
         void Update()
         {
@@ -470,7 +467,7 @@ namespace Skywright
             PauseStoneUpdate();
             HoldUpdate();
             if (resultTimer > 0 && (resultTimer -= dt) <= 0) ShowResult();
-            if (InEndless && scoreText) { scoreText.Set("本局得分 {0}", endlessScore); bestText.Set("最高 {0}", Best()); }
+            EndlessUpdate();
             // 手跟丢超过 2.5 秒：在视野下方浮出提示（规范第 4 条）
             bool playing = game.state is GameState.Playing or GameState.Holding;
             var inp = game.input;
@@ -559,10 +556,14 @@ namespace Skywright
                 }
                 else
                 {
-                    // 英灵碑：残碑旁立一块空白碑，前 5 名刻在上面（本局分数金字常亮）
+                    // 无尽：残碑下沿刻“到第 N 层 · 塔高 X cm”
+                    var lv = UIKit.Carved(plaque.transform, "", StoneUI.OnFace(plaque, 0, 0, 0.015f, 0.0006f) + new Vector3(plaque.mesh.bounds.center.x, 0, 0), 0.0125f, W * 0.86f);
+                    lv.key = $"到第 {game.EndlessStage + 1} 层 · 塔高 {Mathf.RoundToInt(game.EndlessBest * 100)} 厘米"; lv.keyEn = $"Tier {game.EndlessStage + 1} · {Mathf.RoundToInt(game.EndlessBest * 100)} cm tall"; lv.Apply();
+                    // 英灵碑：前 5 名刻在上面（本局分数金字常亮）。11-27 用户：原来立在残碑石阶后面被挡住 →
+                    //   井口正后方的空中（无尽结算没有破顶巨柱；左边是云口会挡，右边是石阶）
                     var top = Top5();
-                    var sp = P(0.47f, 0.30f, -0.30f);
-                    var tab = StoneUI.Stone(pageRoot, "Scores", "ui_tablet", sp, FaceYaw(sp, -8f, -4f), 0.9f);
+                    var sp = P(0f, 0.52f, 0.30f);
+                    var tab = StoneUI.Stone(pageRoot, "Scores", "ui_tablet", sp, FaceYaw(sp, 0f, -8f), 0.9f);
                     if (tab)
                     {
                         UIKit.Carved(tab.transform, "本局得分 {0}", StoneUI.OnFace(tab, 0.23f, 0.115f, 0.160f, 0.0006f), 0.016f, 0.2f).Set("本局得分 {0}", endlessScore);
@@ -582,6 +583,7 @@ namespace Skywright
         // 编辑器截图 / 自检用（运行命令不能反射）
         public void DebugPage(string p) => Show((Page)System.Enum.Parse(typeof(Page), p));
         public void DebugStart(int lv) => StartLevel(lv);
+        public void DebugEndless() => StartEndless();
         public void DebugResult(GameState s, bool endless = false) { InEndless = endless; game.DebugSetState(s); ShowResult(); }
 #endif
 

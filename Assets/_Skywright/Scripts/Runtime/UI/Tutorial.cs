@@ -21,34 +21,24 @@ namespace Skywright
         bool grabbed, dropped, snapped;
         Piece held;
         public bool Running => step >= 0 && step < 99;
-        const float S = 1.15f;   // 碑放大：230 × 190 mm → 265 × 218 mm
+        const float S = HintLayout.S;
         static Color Ink => UIKit.Ink;   // 深古铜（全游戏刻字同色）
 
         public static Tutorial Begin(SkyGame g, GameFlow f, Transform parent, Vector3 pos, Quaternion rot, float delay = 0f)
         {
             var t = new GameObject("Tutorial").AddComponent<Tutorial>(); t.transform.SetParent(parent, false);
             t.game = g; t.flow = f;
-            t.stone = StoneUI.Stone(t.transform, "HintStele", "ui_tablet", pos, rot, S);
-            if (t.stone)
+            t.stone = HintLayout.Build(t.transform, "HintStele", pos, rot, out t.title, out t.body, out var ic);
+            var A = PropArt.I;
+            if (t.stone && A)
             {
-                // 碑面（模型单位，230 × 190 mm）：左栏 0～80 mm 是手势图示，右栏 84～222 mm 是字
-                // 字：深古铜色（11-27：浅金字在米白大理石上看不清），比石件金字深一档
-                t.title = UIKit.Carved(t.stone.transform, "", StoneUI.OnFace(t.stone, 0.23f, 0.156f, 0.152f, 0.0006f), 0.021f, 0.132f, TMPro.TextAlignmentOptions.Left);
-                t.body = UIKit.Carved(t.stone.transform, "", StoneUI.OnFace(t.stone, 0.23f, 0.156f, 0.080f, 0.0006f), 0.0118f, 0.132f, TMPro.TextAlignmentOptions.Left);
-                t.body.tmp.lineSpacing = 22f;
-                foreach (var lt in new[] { t.title, t.body }) { lt.color = Ink; lt.Apply(); }
-                var A = PropArt.I;
-                if (A)
-                {
-                    // 金箔线刻图示：手势图做成白色蒙版，用发光着色器染成旧金（同石件金字颜色），贴在碑面上
-                    var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(q.GetComponent<Collider>()); q.name = "GestureIcon";
-                    t.icon = q.transform; t.icon.SetParent(t.stone.transform, false);
-                    t.icon.localPosition = StoneUI.OnFace(t.stone, 0.23f, 0.042f, 0.100f, 0.0007f);
-                    t.icon.localRotation = Quaternion.Euler(0, 180f, 0);   // Quad 正面朝 −z，石件正面朝 +z：转过来
-                    t.icon.localScale = Vector3.one * 0.066f;
-                    t.iconMat = A.Glow(Texture2D.whiteTexture, new Color(Ink.r, Ink.g, Ink.b, 1f), 0f);
-                    q.GetComponent<Renderer>().sharedMaterial = t.iconMat; q.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                }
+                // 金箔线刻图示：手势图做成白色蒙版，用发光着色器染成深古铜（同刻字颜色），在左栏居中
+                var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(q.GetComponent<Collider>()); q.name = "GestureIcon";
+                t.icon = q.transform; t.icon.SetParent(t.stone.transform, false);
+                t.icon.localPosition = ic; t.icon.localRotation = Quaternion.Euler(0, 180f, 0);   // Quad 正面朝 −z，石件正面朝 +z：转过来
+                t.icon.localScale = Vector3.one * 0.09f;
+                t.iconMat = A.Glow(Texture2D.whiteTexture, HintLayout.IconInk, 0f);
+                q.GetComponent<Renderer>().sharedMaterial = t.iconMat; q.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             g.grabber.onGrabbed += t.OnGrab; g.grabber.onDropped += t.OnDrop; g.grabber.onSnapClick += t.OnSnap;
             t.StartCoroutine(t.Rise(true, delay));
@@ -74,7 +64,7 @@ namespace Skywright
             ("对准井口", "把石块拿到\n中间井口的正上方，\n塔顶会出现金色落点", Ico.Drop),
             ("放下", "张开手指，石块落下。\n在井口外张手，\n石块会停在半空，\n等你再来捏", Ico.Drop),
             ("目标", "一块块往上叠，\n叠到右边罗马柱的高度；\n塔稳住 3 秒，\n就会顶破天花板", Ico.Goal),
-            ("累了就歇一歇", "伸出食指，\n戳一下右边的\n“暂停”石，\n时间会停下来，\n塔也不会倒", Ico.Tap),
+            ("累了就歇一歇", "用食指戳一下\n右边的“暂停”石，\n时间就停下来，\n塔也不会倒", Ico.Tap),
         };
 
         Texture2D IconTex(Ico i)
@@ -98,7 +88,7 @@ namespace Skywright
             if (!title) yield break;
             float a0 = title.tmp.alpha;
             for (float k = 1; k > 0; k -= Time.deltaTime / 0.25f) { float a = Mathf.Min(a0, k); title.tmp.alpha = body.tmp.alpha = a; IconAlpha(a); yield return null; }
-            title.Set(t); body.Set(b);
+            title.Set(t); body.Set(b); HintLayout.Fit(stone, title, body);
             if (iconMat && tex) iconMat.mainTexture = tex;
             title.tmp.alpha = body.tmp.alpha = 0; IconAlpha(0);
             for (float k = 0; k < 1; k += Time.deltaTime / 0.4f) { title.tmp.alpha = body.tmp.alpha = k; IconAlpha(k); yield return null; }

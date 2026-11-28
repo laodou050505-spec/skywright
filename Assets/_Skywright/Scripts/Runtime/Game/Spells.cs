@@ -22,7 +22,7 @@ namespace Skywright
         readonly Material[] pipMats = new Material[3];
         float[] glow = new float[3];
         GameTuning G => GameTuning.I;
-        public bool Enabled => game && game.Level != null && (game.Level.goldSpells || game.Level.wind || game.Eased);
+        public bool Enabled => game && game.Level != null && (game.Level.goldSpells || game.Level.wind);
         bool GoldLevel => game && game.Level != null && game.Level.goldSpells;
         /// <summary>11-27 降难度：有风的关卡开局送一次“冻结”（不用金球攒）。第 4 关第一次起风时手里就有防风工具</summary>
         public int freeFreeze;
@@ -69,7 +69,7 @@ namespace Skywright
             if (medals[0]) foreach (Transform c in medals[0].parent) if (c.name.StartsWith("Charge") && c.gameObject.activeSelf != pips) c.gameObject.SetActive(pips);
         }
 
-        public void ResetLevel() { charges = 0; counted.Clear(); freeFreeze = (game && game.Level != null && game.Level.wind ? 1 : 0) + (game && game.Eased ? 1 : 0); }
+        public void ResetLevel() { charges = 0; counted.Clear(); freeFreeze = game && game.Level != null && game.Level.wind && !game.Endless ? 1 : 0; }
         public bool ShowFreeze => freeFreeze > 0;
 
         void Update()

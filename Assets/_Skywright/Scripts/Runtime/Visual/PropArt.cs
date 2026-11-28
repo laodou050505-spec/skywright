@@ -10,13 +10,15 @@ namespace Skywright
         public Material wellrimMat, laurelMat, brazierMat;
         public Cubemap skyDawn, skyDusk, skyNight;
         public Texture2D runes, flame, mist, spark, beam, ring;
+        public Texture2D flameSheet;   // 火舌序列帧 4×4（Tools/art/flame_sheet.py）
         public Texture2D platformAlbedo, platformMs, platformNormal;
         public Texture2D marbleTile, marbleTileN;   // 可平铺大理石（镜像平铺）
         public Texture2D glyphFreeze, glyphStraighten, glyphSwap;   // 善咒符文
         public Texture2D[] clouds = new Texture2D[4];
         public Texture2D cloudAtlas;   // 4×4 云图集（Tripo 生成）：0～3 积云、4～7 卷云、8～11 塔状积云、12～15 小团云
+        public Texture2D cloudWisps;   // 2×2 柔边云气（Tools/art/cloud_wisps.py）：天花板云海
         public Texture2D dustAtlas;    // 2×2 灰泥 / 石粉烟尘
-        public Shader glow, rune, occluder, skyHole, ceilingOccluder, crack;
+        public Shader glow, rune, occluder, skyHole, ceilingOccluder, crack, coals;
 
         static PropArt cached; static bool tried;
         public static PropArt I { get { if (!cached && !tried) { tried = true; cached = Resources.Load<PropArt>("PropArt"); } return cached; } }

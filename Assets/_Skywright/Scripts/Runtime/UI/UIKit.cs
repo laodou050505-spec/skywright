@@ -105,7 +105,8 @@ namespace Skywright
         {
             var m = t.fontMaterial;
             m.SetColor("_FaceColor", Color.white);
-            m.SetFloat("_OutlineWidth", 0.0f); m.SetFloat("_FaceDilate", 0.05f);
+            bool thin = UIArt.I && t.font == UIArt.I.fontEn;   // 英文罗马碑刻体笔画细，刻在米白石面上发虚 → 加粗
+            m.SetFloat("_OutlineWidth", 0.0f); m.SetFloat("_FaceDilate", thin ? 0.24f : 0.05f);
             m.DisableKeyword("BEVEL_ON");
             // 内阴影：槽口上沿挡住光 → 字的上半边内侧暗（光从上方来）
             m.DisableKeyword("UNDERLAY_ON"); m.EnableKeyword("UNDERLAY_INNER");
@@ -143,7 +144,7 @@ namespace Skywright
             if (ui) tmp.font = brand ? (en ? ui.fontBrandEn : ui.fontBrandZh) : (en ? ui.fontEn : ui.fontZh);
             tmp.text = en && !brand ? s.ToUpperInvariant() : s;    // 英文用 Cinzel 全大写（罗马碑刻）
             tmp.fontSize = size * (en && !brand ? 0.82f : 1f) * 10f;   // TMP 3D 文字：fontSize 10 ≈ 1 米字高的 1/10
-            tmp.characterSpacing = en && !brand ? 8f : 2f;
+            tmp.characterSpacing = en && !brand ? (carved ? 3f : 8f) : 2f;   // 11-27：刻在石面上的英文全大写字距收紧（原来 8，一行放不下、单词被挤到下一行）
             tmp.color = color;
             if (carved) UIKit.Carve(tmp); else if (!brand) UIKit.Engrave(tmp);
         }

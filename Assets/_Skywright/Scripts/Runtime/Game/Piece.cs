@@ -141,7 +141,8 @@ namespace Skywright
             { lastHit = Time.time; Sfx.Play(Sfx.HitFor(mat), c.GetContact(0).point, Mathf.Clamp01(0.25f + v * 0.9f), Random.Range(0.94f, 1.06f)); }
             if (mat == Mat.Glue && v > 0.1f) Sfx.Play("glue_stick", Center, 0.5f);
             if (state == PieceState.Loose && c.gameObject.layer == Layers.Table) { MarkFallen("砸到桌面 / 地面"); return; }
-            if (mat == Mat.Spring && rb && c.rigidbody && !c.rigidbody.isKinematic)
+            // 11-28：冻住的弹簧不再弹（原来弹簧落在塔顶后，往上放的块全被弹开、只能一直掉命——卡死）。雪花符文 / 塔长高后下层自动冻结都能让它停
+            if (mat == Mat.Spring && state != PieceState.Frozen && rb && c.rigidbody && !c.rigidbody.isKinematic)
             {
                 // 从上面落下来的块被弹起
                 var other = c.rigidbody;
