@@ -45,7 +45,7 @@ namespace Skywright
             { var ip = P(-0.04f, 0.58f, 0.22f); intro = IntroHints.Build(g, this, root, ip, FaceYaw(ip, 0f, -12f)); }   // 新东西第一次出现的提示（和教学碑同一位置）
             cover = CoverStage.Build(root, g, facing);
             scene = GameSceneToggle.Build(g); scene.Snap(false);
-            if (MRRig.I) MRRig.I.Align(g.standPoint, g.wellCenter, 0.8f);   // 真机开局：等追踪原点稳定后把玩家对齐到站位、面朝井口（之后系统回中也会自动重新对齐）   // 开场在菜单：场景先收着
+            g.AlignPlayer(0.8f);   // 真机开局：等追踪原点稳定后把玩家对齐到站位、面朝井口（之后系统回中也会自动重新对齐）   // 开场在菜单：场景先收着
             if (!PlayerPrefs.HasKey("sw_stood_session")) Show(Page.Stand); else Show(Page.Title);
         }
 
@@ -125,7 +125,7 @@ namespace Skywright
             StoneUI.Button(pageRoot, "Ready", "ui_ready", rp, FaceYaw(rp, -4f, 0f), () =>
             {
                 PlayerPrefs.SetInt("sw_stood_session", 1);
-                if (MRRig.I) MRRig.I.Align(game.standPoint, game.wellCenter);   // 真机：玩家站好后把游戏对齐到他面前（编辑器里不做）
+                game.AlignPlayer();   // 真机：玩家站好后把游戏对齐到他面前（编辑器里不做）
                 if (footprints) StartCoroutine(FadeOut(footprints));
                 Show(Page.Title);
             });
@@ -471,7 +471,7 @@ namespace Skywright
             // 手跟丢超过 2.5 秒：在视野下方浮出提示（规范第 4 条）
             bool playing = game.state is GameState.Playing or GameState.Holding;
             var inp = game.input;
-            bool lost = playing && inp && !inp.hands[0].tracked && !inp.hands[1].tracked && !HandInput.Sim;
+            bool lost = (playing || page != Page.None) && inp && !inp.hands[0].tracked && !inp.hands[1].tracked && !HandInput.Sim;   // 11-28：封面 / 选关页上手跟丢也提示（最容易被当成“点不动”）
             lostHands = lost ? lostHands + dt : 0;
             Follow(handHintT, lostHands > 2.5f, 0.55f, -0.12f, ref handHintK);
             // 头太低（坐着）：温和提醒 5 秒，不拦着玩

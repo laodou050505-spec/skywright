@@ -11,7 +11,7 @@ namespace Skywright
 {
     public class CoverStage : MonoBehaviour
     {
-        SkyGame game; Quaternion F; Vector3 fwd, right, W;
+        SkyGame game; Quaternion F; Vector3 fwd, right, W; float holeR = 0.78f;
         Transform titan, holeRoot; Material skyMat, occMat; ParticleSystem smoke;
         float shown, target;            // 0 = 沉在云下 / 洞合上，1 = 立起 / 洞开着
         float delay, dur = 2.6f;
@@ -45,7 +45,7 @@ namespace Skywright
             // 天花板破洞（静态，复用破顶的天空洞口着色器）：巨神柱头正上方
             if (A)
             {
-                float R = 0.78f;   // 柱头顶板宽约 0.86 m：洞口要比它大，天空才从柱头四周露出来（0.42 时整个被挡住）
+                float R = holeR;   // 0.78：柱头顶板宽约 0.86 m：洞口要比它大，天空才从柱头四周露出来（0.42 时整个被挡住）
                 holeRoot = new GameObject("CoverHole").transform; holeRoot.SetParent(transform, false);
                 holeRoot.position = new Vector3(at.x, game.ceiling - 0.002f, at.z);
                 skyMat = new Material(A.skyHole); skyMat.SetFloat("_Radius", R); skyMat.SetFloat("_Open", 0f);
@@ -73,6 +73,8 @@ namespace Skywright
                 // 11-26 以前封面漏了它 → 洞口那圈灰泥墙从天花板后面透出来，像贴纸
                 occMat = new Material(A.ceilingOccluder); occMat.SetFloat("_Radius", R); occMat.SetFloat("_Open", 1f);
                 Plane(holeRoot, "CeilingOccluder", occMat, 3f, 0.0005f);
+                // 11-28：虚拟天顶（读不到天花板 / 斜顶）：洞口四周只留一圈参差的天花板碎片（和洞口断面一样厚 7 cm），跟洞口一起出现
+                if (game.VirtualCeilingOn) VirtualCeiling.Build(holeRoot, holeRoot.position, R, 0.26f, 0.07f, 11, A);
                 // 洞口断面：严格沿洞口轮廓笔直往上 7 cm（天花板厚度），下沿 1.2 cm 白灰泥层参差断开，上面是暗一些的楼板断面
                 var rim = new GameObject("PlasterRim"); rim.transform.SetParent(holeRoot, false);
                 rim.AddComponent<MeshFilter>().sharedMesh = BreakWall(R, 0.07f, 0.012f, 220);
@@ -157,6 +159,7 @@ namespace Skywright
             }
             float ho = Mathf.Clamp01((s - 0.55f) / 0.45f);          // 柱头快顶到天花板时洞口才开
             if (skyMat) skyMat.SetFloat("_Open", ho);
+            if (holeRoot && game && game.VirtualCeilingOn) { var hp = holeRoot.position; Shader.SetGlobalVector("_SW_Hole1", new Vector4(hp.x, hp.y, hp.z, holeR)); Shader.SetGlobalFloat("_SW_Hole1Open", ho); }   // 11-28：虚拟天顶在封面破洞处挖开
             if (holeRoot) { holeRoot.Find("PlasterRim").localScale = new Vector3(ho, ho > 0 ? 1 : 0, ho); holeRoot.gameObject.SetActive(ho > 0.001f); }
             if (smoke) { var e = smoke.emission; e.rateOverTime = 2.6f * s; }
         }

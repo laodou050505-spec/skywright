@@ -51,3 +51,4 @@ MonoBehaviour:
   ceilingOccluder: {fileID: 4800000, guid: 5ddc443d3bfc04a63bb9771a2fd0e075, type: 3}
   crack: {fileID: 4800000, guid: 98c53304bd36845028160c33c8c98baf, type: 3}
   coals: {fileID: 4800000, guid: b28ce94afb20640c49f42d4e3c47dbc4, type: 3}
+  coffer: {fileID: 4800000, guid: ed58d33a42e9b4a2198d74386b2762f9, type: 3}

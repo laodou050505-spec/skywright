@@ -15,7 +15,9 @@ namespace Skywright
     {
         bool inEnding; Vector3 mouthScale0; bool mouthHidden;
         public bool InEnding => inEnding;
-        const float CrownBelowCeil = 0.04f, SpiralR = 0.30f, SunR = 0.045f;   // 天冠贴天花板下 4 cm；盘旋半径避开巨柱（柱 0.167 m + 柱头涡卷）
+        // 11-28 用户：天冠离天花板太近、又是平片，碰到天花板被一刀切 → 一看就是贴图。天冠降到天花板下 16 cm（太阳 + 光晕都碰不到天花板平面），
+        //   光晕 / 拖尾在离天花板 10 cm 内渐隐；收尾先收拢到洞口里面再从洞中间升上去（不穿天花板平面）；太阳做成有棱的立体金星
+        const float CrownBelowCeil = 0.16f, SpiralR = 0.30f, SunR = 0.045f;   // 盘旋半径避开巨柱（柱 0.167 m + 柱头涡卷）
         float crownR;                                                           // 天冠半径 = 扩大后的洞口 + 8 cm
 
         IEnumerator Ending()
@@ -73,8 +75,14 @@ namespace Skywright
             yield return new WaitForSeconds(3.2f);
             // ── 收尾：天冠升进洞口、融进天光 ──
             Vector3 c0 = crown.position;
-            // 十二枚一起往洞中心收拢、升进洞里，汇进油画中央那团光
-            StartCoroutine(Ramp(k => { float e = k * k * (3 - 2 * k); crown.position = c0 + Vector3.up * 0.55f * e; crown.localScale = Vector3.one * Mathf.Lerp(1f, 0.12f, e); foreach (var s in suns) if (s) s.localScale = Vector3.one * Mathf.Max(0.001f, 1 - e * e * e); }, 4.5f));
+            // 十二枚先在天花板下收拢到洞口里面（半径 0.81 → 0.22，前 45%），再从洞中间升进天光、越升越小（后 55%）：全程不碰天花板平面
+            StartCoroutine(Ramp(k =>
+            {
+                float a = Mathf.SmoothStep(0, 1, Mathf.Clamp01(k / 0.45f)), b = Mathf.SmoothStep(0, 1, Mathf.Clamp01((k - 0.45f) / 0.55f));
+                crown.position = c0 + Vector3.up * (CrownBelowCeil + 0.45f) * b;
+                crown.localScale = new Vector3(Mathf.Lerp(1f, 0.27f, a) * Mathf.Lerp(1f, 0.4f, b), 1f, Mathf.Lerp(1f, 0.27f, a) * Mathf.Lerp(1f, 0.4f, b));
+                foreach (var s in suns) if (s) s.localScale = Vector3.one * Mathf.Max(0.001f, 1 - b * b * b);
+            }, 5.0f));
             if (motes) StartCoroutine(Ramp(k => { var e = motes.emission; e.rateOverTime = 26f * (1 - k); }, 3f));
             yield return new WaitForSeconds(2.4f);
             // 结局碑：从洞边顺着天光降到左前方（云口原来的位置，已收起）
@@ -117,14 +125,16 @@ namespace Skywright
         {
             var t = new GameObject("Sun" + (i + 1)).transform; t.SetParent(parent, false);
             t.position = W + Vector3.up * 0.03f; t.localScale = Vector3.one * 0.001f;
-            UIKit.Sun(t, "disc", Vector3.zero, SunR, 0.006f, mat);
+            Sun3D(t, mat);
             if (!A) return t;
-            var halo = Scenery.MakeParticles("halo", t, A.Glow(A.mist, new Color(1.5f, 0.95f, 0.45f, 0.5f), 1f), 1);
+            // 光晕 / 拖尾：离天花板 10 cm 内渐隐（SW_Glow 的 _CeilY / _CeilSoft），永远不会被天花板平面切出直边
+            Material Soft(Material m) { m.SetFloat("_CeilY", game.ceiling - 0.01f); m.SetFloat("_CeilSoft", 0.10f); return m; }
+            var halo = Scenery.MakeParticles("halo", t, Soft(A.Glow(A.mist, new Color(1.5f, 0.95f, 0.45f, 0.5f), 1f)), 1);
             var hm = halo.main; hm.startLifetime = 1e6f; hm.startSpeed = 0f; hm.startSize = 0.20f; hm.loop = false; hm.duration = 1f;
             var he = halo.emission; he.rateOverTime = 0; he.SetBursts(new[] { new ParticleSystem.Burst(0f, 1) });
             var hs = halo.shape; hs.enabled = false;
             halo.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard; halo.Play();
-            var trail = Scenery.MakeParticles("trail", t, A.Glow(A.spark ? A.spark : A.mist, new Color(1.6f, 1.05f, 0.5f, 0.85f), 1f), 120);
+            var trail = Scenery.MakeParticles("trail", t, Soft(A.Glow(A.spark ? A.spark : A.mist, new Color(1.6f, 1.05f, 0.5f, 0.85f), 1f)), 120);
             var tm = trail.main; tm.simulationSpace = ParticleSystemSimulationSpace.World; tm.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.4f);
             tm.startSize = new ParticleSystem.MinMaxCurve(0.003f, 0.007f); tm.startSpeed = 0.01f;
             var te = trail.emission; te.rateOverTime = 0; te.rateOverDistance = 70f;
@@ -132,6 +142,34 @@ namespace Skywright
             Scenery.FadeInOut(trail, 0.2f);
             trail.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard; trail.Play();
             return t;
+        }
+
+        /// <summary>立体金星（11-28）：十六芒，每道光芒是有棱的金片——中心隆起 1.6 cm、芒尖和芒间凹处在边上，每个三角面独立法线（转动时棱面明暗交替），
+        ///   正反两面都隆起，从侧面看是一枚扁的金星而不是一张纸</summary>
+        void Sun3D(Transform parent, Material mat)
+        {
+            const int n = 16; float apex = 0.016f, rim = 0.004f;
+            var v = new List<Vector3>(); var tri = new List<int>();
+            Vector3 Rim(int i, float z) { float a = Mathf.PI * i / n + Mathf.PI / 2; float r = i % 2 == 0 ? SunR : SunR * 0.42f; return new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, z); }
+            for (int side = 0; side < 2; side++)
+            {
+                float sz = side == 0 ? -1f : 1f; var c = new Vector3(0, 0, sz * apex);
+                for (int i = 0; i < 2 * n; i++)
+                {
+                    var a = Rim(i, sz * rim); var b = Rim((i + 1) % (2 * n), sz * rim);
+                    int k = v.Count; v.Add(c); v.Add(a); v.Add(b);
+                    if (side == 0) tri.AddRange(new[] { k, k + 2, k + 1 }); else tri.AddRange(new[] { k, k + 1, k + 2 });
+                }
+            }
+            for (int i = 0; i < 2 * n; i++)   // 侧边一圈
+            {
+                var a0 = Rim(i, -rim); var b0 = Rim((i + 1) % (2 * n), -rim); var a1 = Rim(i, rim); var b1 = Rim((i + 1) % (2 * n), rim);
+                int k = v.Count; v.Add(a0); v.Add(b0); v.Add(b1); v.Add(a1);
+                tri.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 });
+            }
+            var mesh = new Mesh { name = "SW_Sun3D" }; mesh.SetVertices(v); mesh.SetTriangles(tri, 0); mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            var g = new GameObject("disc"); g.transform.SetParent(parent, false);
+            g.AddComponent<MeshFilter>().sharedMesh = mesh; g.AddComponent<MeshRenderer>().sharedMaterial = mat;
         }
 
         /// <summary>从井口盘旋 1.1 圈升到天冠上的位置（3 秒，缓起缓停），到位响一声金铃；之后一直正对玩家、慢慢自转</summary>

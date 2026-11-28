@@ -338,8 +338,14 @@ namespace Skywright
                 }
                 if (!bestDirect && !t.directOnly)
                 {
-                    var g = input.Gaze; float lim = input.EyeTracked ? 5f : 7f;
-                    float ang = Vector3.Angle(g.direction, c - g.origin) - Mathf.Rad2Deg * Mathf.Atan2(Mathf.Max(t.size.x, t.size.y) * 0.5f, Vector3.Distance(g.origin, c));
+                    // 11-28：眼睛和头的朝向都算、取更对得准的那个（眼动校准偏了、或读不到眼动时，转头对准也能选中）；容差 6° / 8°
+                    var g = input.Gaze; float half = Mathf.Rad2Deg * Mathf.Atan2(Mathf.Max(t.size.x, t.size.y) * 0.5f, Vector3.Distance(g.origin, c));
+                    float ang = Vector3.Angle(g.direction, c - g.origin) - half, lim = input.EyeTracked ? 6f : 8f;
+                    if (input.cam)
+                    {
+                        var hr = input.cam.transform; float ah = Vector3.Angle(hr.forward, c - hr.position) - half;
+                        if (ah - 8f < ang - lim) { ang = ah; lim = 8f; }
+                    }
                     if (ang < lim && 10f + ang < bestS) { bestS = 10f + ang; best = t; }
                 }
             }

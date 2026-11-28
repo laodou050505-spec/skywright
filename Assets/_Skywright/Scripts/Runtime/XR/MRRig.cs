@@ -106,10 +106,34 @@ namespace Skywright
         /// <summary>请求对齐：玩家的头 → 站位 stand 的正上方，水平朝向 → 井口。delay 秒后开始（等追踪原点稳定）</summary>
         public void Align(Vector3 stand, Vector3 well, float delay = 0f)
         {
+            if (tableMode) return;   // 真桌子模式：内容钉在真桌子上，不跟玩家走
             alignStand = stand; alignWell = well; hasAlign = true;
             if (XRSettings.isDeviceActive) alignIn = Mathf.Max(0.01f, delay);
         }
-        void OnOriginUpdated(XRInputSubsystem s) { if (hasAlign) alignIn = 0.15f; }   // 系统回中 / 原点切换：重新对齐
+        void OnOriginUpdated(XRInputSubsystem s) { if (tableMode) onOriginShift?.Invoke(); else if (hasAlign) alignIn = 0.15f; }   // 系统回中 / 原点切换：重新对齐（真桌子模式交给游戏重读扫描）
+
+        // ── 真桌子模式（11-28）：真桌子上的井口点 → 游戏里的井口，桌子“朝里”的方向 → 游戏的前方（+z）；高度不动（地板还是地板）──
+        bool tableMode;
+        /// <summary>系统回中时（真桌子模式）：游戏要重读房间扫描、再调一次 AlignTable</summary>
+        public System.Action onOriginShift;
+        /// <summary>按真桌子对齐。realPoint / realForward 是“当前世界坐标”（当前 XR 原点下）；instant = 立刻到位（开局还没画东西时）</summary>
+        public void AlignTable(Vector3 realPoint, Vector3 realForward, Vector3 gamePoint, Vector3 gameForward, bool instant)
+        {
+            tableMode = true; hasAlign = false; alignIn = -1f;
+            var f = Vector3.ProjectOnPlane(realForward, Vector3.up); var g = Vector3.ProjectOnPlane(gameForward, Vector3.up);
+            if (f.sqrMagnitude < 1e-4f || g.sqrMagnitude < 1e-4f) return;
+            var R = Quaternion.Euler(0, Vector3.SignedAngle(f, g, Vector3.up), 0);
+            var o = transform;
+            fromP = o.position; fromQ = o.rotation;
+            toQ = R * o.rotation;
+            var p = realPoint + R * (o.position - realPoint);                       // 绕桌上的井口点转
+            p += new Vector3(gamePoint.x - realPoint.x, 0, gamePoint.z - realPoint.z); // 井口点挪到游戏井口
+            toP = p;
+            if (instant) { o.SetPositionAndRotation(toP, toQ); alignT = -1f; } else alignT = 0f;
+            Debug.Log($"[SW-MR] 对齐真桌子：转 {R.eulerAngles.y:0}°，平移 {new Vector2(gamePoint.x - realPoint.x, gamePoint.z - realPoint.z).magnitude:0.00} m{(instant ? "（立即）" : "")}");
+        }
+        /// <summary>回到“对齐玩家”模式（虚拟祭坛）</summary>
+        public void ClearTableMode() => tableMode = false;
         void BeginAlign()
         {
             if (!cam) return;

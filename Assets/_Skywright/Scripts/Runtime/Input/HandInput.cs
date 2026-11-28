@@ -38,7 +38,9 @@ namespace Skywright
         public string Diag { get; private set; } = "";
 
         // ── 编辑器假手（SimHands 写入）。真机上 XRSettings.isDeviceActive 时不用。
-        public static bool Sim => Application.isEditor || !XRSettings.isDeviceActive;
+        // 11-28：原来是 isEditor || !isDeviceActive —— 头显上开局那几帧 XR 还没起来时会被判成“模拟”：头部追踪被关（画面锁死）、
+        //   编辑器假房间被搭进头显、输入走假手（真手怎么捏都没反应）。头显上永远不是模拟；只有编辑器里没连头显才是
+        public static bool Sim => Application.isEditor && !XRSettings.isDeviceActive;
         public static readonly Hand[] SimHand = new Hand[2];
 
         InputTuning T => InputTuning.I;
@@ -72,7 +74,8 @@ namespace Skywright
             for (int s = 0; s < 2; s++)
             {
                 bool was = hands[s].pinch;
-                if (handsOn && ReadHand(s == 0 ? HandType.HandLeft : HandType.HandRight, s, out var h))
+                // 11-28：拿着手柄进游戏时系统不追踪手（工程设置是手柄和手都支持）→ 原来一个按钮都按不了。手柄当作一只手：扳机 / 握把 = 捏
+                if ((handsOn && ReadHand(s == 0 ? HandType.HandLeft : HandType.HandRight, s, out var h)) || ReadController(s, out h))
                 {
                     lostT[s] = Time.time;
                     h = Smooth(last[s], h);
@@ -94,6 +97,25 @@ namespace Skywright
             }
             ReadGaze();
             Diag = $"L={(hands[0].tracked ? (hands[0].pinch ? "捏" : "开") : "丢")} {hands[0].tipGap * 100:0.0}cm  R={(hands[1].tracked ? (hands[1].pinch ? "捏" : "开") : "丢")} {hands[1].tipGap * 100:0.0}cm  eye={EyeTracked}";
+        }
+
+        /// <summary>手柄 s 当作一只手：位置 / 朝向来自手柄，扳机或握把按下 = 捏（滞回 0.55 / 0.35），捏合点在手柄前端 6 cm</summary>
+        public bool UsingControllers { get; private set; }
+        readonly bool[] ctlPinch = new bool[2];
+        bool ReadController(int s, out Hand h)
+        {
+            h = default;
+            var dev = InputDevices.GetDeviceAtXRNode(s == 0 ? XRNode.LeftHand : XRNode.RightHand);
+            if (!dev.isValid || !dev.TryGetFeatureValue(CommonUsages.isTracked, out bool tr) || !tr) { if (s == 1) UsingControllers = false; return false; }
+            if (!dev.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 p) || !dev.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion q)) return false;
+            dev.TryGetFeatureValue(CommonUsages.trigger, out float trig); dev.TryGetFeatureValue(CommonUsages.grip, out float grip);
+            float v = Mathf.Max(trig, grip);
+            ctlPinch[s] = ctlPinch[s] ? v > 0.35f : v > 0.55f;
+            var wp = origin ? origin.TransformPoint(p) : p; var wq = origin ? origin.rotation * q : q;
+            var tip = wp + wq * new Vector3(0, -0.01f, 0.06f);
+            h = new Hand { tracked = true, pinch = ctlPinch[s], pinchPoint = tip, indexTip = tip, rot = wq, palm = wp, tipGap = ctlPinch[s] ? 0.01f : 0.06f };
+            UsingControllers = true;
+            return true;
         }
 
         Hand Smooth(Hand prev, Hand h)

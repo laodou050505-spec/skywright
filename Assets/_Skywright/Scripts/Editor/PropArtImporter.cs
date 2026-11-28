@@ -38,7 +38,7 @@ namespace Skywright.EditorTools
             art.platformNormal = Fx("platform_normal", true, max: 1024, normal: true);
             art.marbleTile = Fx("marble_tile", false, TextureWrapMode.Mirror, 1024, mirror: true); art.marbleTileN = Fx("marble_tile_n", false, TextureWrapMode.Mirror, 1024, normal: true, mirror: true);
             art.glow = Shader.Find("Skywright/Glow"); art.rune = Shader.Find("Skywright/Rune"); art.occluder = Shader.Find("Skywright/Occluder");
-            art.skyHole = Shader.Find("Skywright/SkyHole"); art.ceilingOccluder = Shader.Find("Skywright/CeilingOccluder"); art.crack = Shader.Find("Skywright/Crack"); art.coals = Shader.Find("Skywright/Coals");
+            art.skyHole = Shader.Find("Skywright/SkyHole"); art.ceilingOccluder = Shader.Find("Skywright/CeilingOccluder"); art.crack = Shader.Find("Skywright/Crack"); art.coals = Shader.Find("Skywright/Coals"); art.coffer = Shader.Find("Skywright/Coffer");
             EditorUtility.SetDirty(art); AssetDatabase.SaveAssets();
             log.AppendLine($"天空 {(bool)art.skyDawn}/{(bool)art.skyDusk}/{(bool)art.skyNight}  着色器 {(bool)art.glow}/{(bool)art.rune}/{(bool)art.occluder}");
             return log.ToString();

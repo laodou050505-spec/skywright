@@ -23,6 +23,14 @@ namespace Skywright
         public Vector3 wellCenter = new(0, 0, 0);
         public Vector3 standPoint = new(0, 0, -0.5f);
         public float simHeadHeight = 1.62f;
+        /// <summary>11-28：这一局用的是系统扫描出的真桌子（否则是虚拟祭坛）</summary>
+        public bool RealTable { get; private set; }
+        /// <summary>11-28：天花板读不到 / 是斜的 / 高度不合理 → 用浮在云里的虚拟天顶（VirtualCeiling）</summary>
+        public bool VirtualCeilingOn { get; private set; }
+        /// <summary>开局时房间判断的结果（日志 / 自查用）</summary>
+        public string RoomNote { get; private set; } = "";
+        /// <summary>游戏的“前方”：站位 → 井口（水平）</summary>
+        public Vector3 Forward { get { var f = wellCenter - standPoint; f.y = 0; return f.sqrMagnitude > 1e-6f ? f.normalized : Vector3.forward; } }
 
         public int levelIndex;
         public int seed = 1;
@@ -68,6 +76,7 @@ namespace Skywright
 
         void Start()
         {
+            RoomScan.Ensure();
             if (HandInput.Sim)
             {
                 var tpd = head.GetComponent<UnityEngine.InputSystem.XR.TrackedPoseDriver>();
@@ -77,13 +86,139 @@ namespace Skywright
                 head.fieldOfView = 80f;
                 head.transform.SetPositionAndRotation(standPoint + Vector3.up * simHeadHeight, Quaternion.LookRotation(new Vector3(0, -0.25f, 1f)));
                 simHead = head.transform;
+                // 编辑器里模拟一份房间扫描（默认：面前一张真桌子 + 平的天花板），和真机走同一条判断 / 对齐的路（PlayerPrefs sw_sim_room 切换）
+                RoomScan.I.Simulate((RoomScan.SimKind)PlayerPrefs.GetInt("sw_sim_room", (int)RoomScan.SimKind.Table));
+                DecideRoom(true);
+                if (Application.isEditor) BuildEditorRoom();   // 编辑器假房间：只在编辑器里（双保险，绝不进头显）
                 SimHands.SetHome(head.transform.position, head.transform.rotation);
-                BuildEditorRoom();
+                Build();
             }
-            if (PlayerPrefs.HasKey("sw_ceiling")) ceiling = PlayerPrefs.GetFloat("sw_ceiling");
+            else RoomScan.I.StartCoroutine(BootDevice());   // 挂在 RoomScan 上：EnterMenu / Begin 的 StopAllCoroutines 不会打断它
+        }
+
+        /// <summary>真机开局：等追踪给出位姿、地面原点设好、房间扫描读稳、头基本不动（最多 8 秒）→ 判断房间 → 搭场景。
+        ///   这几秒里什么都不画（透视下就是真实房间），比搭好以后再整体挪位置舒服</summary>
+        System.Collections.IEnumerator BootDevice()
+        {
+            float t0 = Time.unscaledTime, still = 0f; var last = head.transform.position; string why = "超时";
+            while (Time.unscaledTime - t0 < 8f)
+            {
+                float el = Time.unscaledTime - t0; var p = head.transform.position;
+                still = (p - last).magnitude < 0.004f ? still + Time.unscaledDeltaTime : 0f; last = p;
+                bool pose = head.transform.localPosition.sqrMagnitude > 1e-4f;
+                bool floor = MRRig.FloorSet || el > 3f;
+                bool room = RoomScan.I.Settled || el > 5f;
+                if (pose && floor && room && still > 0.3f) { why = "就绪"; break; }
+                yield return null;
+            }
+            Debug.Log($"[筑天][启动] {why} 用时 {Time.unscaledTime - t0:0.0}s 头={head.transform.position} 地面原点={MRRig.FloorSet} 房间={RoomScan.I.Status}");
+            DecideRoom(false);
+            Build();
+        }
+
+        /// <summary>
+        /// 房间判断（11-28）：
+        /// ① 桌子：玩家前方（±70°）、桌边离玩家 1.5 m 内、桌面高 0.5～1.15 m、井口两侧各放得下 0.42 m（火盆 / 标尺）、前后至少 0.45 m 的桌子里最近的一张
+        ///    → 用真桌子：桌面高 = 真实高度，井口放在离近边 0.27 m、正对玩家的位置，XR 原点对齐过去（MRRig.AlignTable）；
+        ///    没有 → 虚拟祭坛：高度按眼高（站着约 0.82 m），在玩家面前（照旧把玩家对齐到站位）。
+        /// ② 天花板：井口和封面破洞正上方都有水平（坡度 &lt; 6°）的天花板、高度合理 → 在真天花板上破顶；
+        ///    读不到 / 斜顶 / 太低太高 → 虚拟天顶：眼高 + 0.62 m（设置页手动填过就用手动值），斜顶时压到斜面最低处以下 12 cm
+        /// </summary>
+        void DecideRoom(bool sim)
+        {
+            var scan = RoomScan.I; var origin = MRRig.I ? MRRig.I.transform : (head.transform.parent ? head.transform.parent : null);
+            var hp = head.transform.position; var fwd = Vector3.ProjectOnPlane(head.transform.forward, Vector3.up);
+            if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.ProjectOnPlane(head.transform.up, Vector3.up);
+            fwd.Normalize();
+            float eye = hp.y > 1.0f && hp.y < 2.2f ? hp.y : simHeadHeight;
+            RealTable = false; Vector3 realWell = hp + fwd * (wellCenter - standPoint).magnitude, realFwd = fwd;
+            float best = float.MaxValue;
+            foreach (var t in scan.Tables(origin))
+            {
+                var toP = hp - t.center; toP.y = 0;
+                // 哪根轴是“前后”（朝玩家）
+                bool aDepth = Mathf.Abs(Vector3.Dot(toP, t.axisA)) * t.halfB > Mathf.Abs(Vector3.Dot(toP, t.axisB)) * t.halfA;
+                var dAx = aDepth ? t.axisA : t.axisB; var wAx = aDepth ? t.axisB : t.axisA;
+                float dHalf = aDepth ? t.halfA : t.halfB, wHalf = aDepth ? t.halfB : t.halfA;
+                var toward = dAx * Mathf.Sign(Vector3.Dot(toP, dAx)); if (toP.sqrMagnitude < 1e-4f) toward = -fwd;
+                float edgeDist = Mathf.Max(0f, Vector3.Dot(toP, toward) - dHalf);
+                if (edgeDist > 1.5f || (toP.sqrMagnitude > 0.01f && Vector3.Angle(fwd, -toP) > 70f)) continue;
+                if (t.center.y < 0.5f || t.center.y > 1.15f) continue;
+                if (wHalf < 0.42f || dHalf * 2f < 0.45f) continue;
+                if (edgeDist >= best) continue;
+                best = edgeDist; RealTable = true;
+                float inset = Mathf.Min(0.27f, dHalf);
+                float lat = Mathf.Clamp(Vector3.Dot(hp - t.center, wAx), -(wHalf - 0.42f), wHalf - 0.42f);   // 左右：正对玩家（长桌子时不跑到桌子正中）
+                realWell = t.center + toward * (dHalf - inset) + wAx * lat; realWell.y = t.center.y;
+                realFwd = -toward;
+                tableTop = t.center.y;
+                tableSize = new Vector2(2f * Mathf.Min(wHalf - Mathf.Abs(lat), 0.8f), 2f * Mathf.Min(inset, 2f * dHalf - inset, 0.5f));
+            }
+            if (!RealTable)
+            {
+                tableTop = Mathf.Clamp(eye - 0.80f, 0.68f, 0.88f);
+                tableSize = VirtualAltar.TopSize;
+            }
+            // 天花板：井口、封面破洞、虚拟天顶前沿正上方各取一次
+            var ceils = scan.Ceilings(origin);
+            bool flat = true, any = false; float low = float.MaxValue;
+            foreach (float ahead in new[] { 0f, 1.05f, 1.7f })
+            {
+                if (RoomScan.CeilingAt(ceils, realWell + realFwd * ahead, out float h, out float tilt)) { any = true; low = Mathf.Min(low, h); if (tilt > 6f) flat = false; }
+                else flat = false;
+            }
+            VirtualCeilingOn = !(any && flat && low >= tableTop + 1.05f && low <= 3.5f);
+            if (!VirtualCeilingOn) ceiling = low;
+            else
+            {
+                float c = PlayerPrefs.HasKey("sw_ceiling") ? PlayerPrefs.GetFloat("sw_ceiling") : eye + 0.62f;
+                if (any) c = Mathf.Min(c, low - 0.12f);
+                ceiling = Mathf.Clamp(c, tableTop + 0.95f, 2.6f);
+            }
+            RoomNote = $"{(RealTable ? $"真桌子（高 {tableTop:0.00} m，可用 {tableSize.x:0.00}×{tableSize.y:0.00}）" : $"虚拟祭坛（高 {tableTop:0.00} m）")}，{(VirtualCeilingOn ? $"虚拟天顶 {ceiling:0.00} m（{(any ? (flat ? "真天花板高度不合适" : "斜顶 / 只扫到一部分") : "没读到天花板")}）" : $"真天花板 {ceiling:0.00} m")}";
+            Debug.Log("[筑天][房间] " + RoomNote + "；扫描：" + scan.Status);
+            // 对齐：真桌子 → 把真桌子上的井口点挪到游戏井口；虚拟祭坛 → 照旧把玩家对齐到站位（GameFlow 开局时调 AlignPlayer）
+            if (MRRig.I)
+            {
+                if (RealTable)
+                {
+                    MRRig.I.AlignTable(realWell, realFwd, wellCenter, Forward, true);
+                    MRRig.I.onOriginShift = () => RoomScan.I.StartCoroutine(ReAlignTable());
+                }
+                else MRRig.I.ClearTableMode();
+            }
+        }
+
+        /// <summary>系统回中（真桌子模式）：重读扫描 → 找回同一张桌子 → 重新对齐（桌面高度不变，不重搭场景）</summary>
+        System.Collections.IEnumerator ReAlignTable()
+        {
+            RoomScan.I.Reload();
+            float t0 = Time.unscaledTime;
+            yield return new WaitForSecondsRealtime(0.3f);
+            while (!RoomScan.I.Settled && Time.unscaledTime - t0 < 4f) yield return null;
+            var origin = MRRig.I.transform; var hp = head.transform.position; Vector3 bestP = default, bestF = default; float bd = float.MaxValue;
+            foreach (var t in RoomScan.I.Tables(origin))
+            {
+                if (Mathf.Abs(t.center.y - tableTop) > 0.05f) continue;   // 同一张桌子：高度一样
+                var toP = hp - t.center; toP.y = 0;
+                bool aDepth = Mathf.Abs(Vector3.Dot(toP, t.axisA)) * t.halfB > Mathf.Abs(Vector3.Dot(toP, t.axisB)) * t.halfA;
+                var dAx = aDepth ? t.axisA : t.axisB; var wAx = aDepth ? t.axisB : t.axisA; float dHalf = aDepth ? t.halfA : t.halfB, wHalf = aDepth ? t.halfB : t.halfA;
+                var toward = dAx * Mathf.Sign(Vector3.Dot(toP, dAx)); float d = toP.magnitude;
+                if (d >= bd) continue; bd = d;
+                float lat = Mathf.Clamp(Vector3.Dot(hp - t.center, wAx), -(wHalf - 0.42f), wHalf - 0.42f);
+                bestP = t.center + toward * (dHalf - Mathf.Min(0.27f, dHalf)) + wAx * lat; bestF = -toward;
+            }
+            if (bd < float.MaxValue) MRRig.I.AlignTable(bestP, bestF, wellCenter, Forward, false);
+            else Debug.LogWarning("[筑天][房间] 回中后找不回原来的桌子，保持当前位置");
+        }
+
+        /// <summary>把玩家对齐到站位（虚拟祭坛时；真桌子时内容钉在桌上，什么都不做）</summary>
+        public void AlignPlayer(float delay = 0f) { if (MRRig.I && !RealTable) MRRig.I.Align(standPoint, wellCenter, delay); }
+
+        void Build()
+        {
             BuildRoomColliders();
-            var toWell = wellCenter - head.transform.position; toWell.y = 0;
-            var facing = Quaternion.LookRotation(toWell.sqrMagnitude > 1e-4f ? toWell.normalized : Vector3.forward, Vector3.up);
+            var facing = Quaternion.LookRotation(Forward, Vector3.up);   // 11-28：统一用“站位 → 井口”（真桌子时玩家不一定正好站在站位上）
             tower.Build(new Vector3(wellCenter.x, tableTop, wellCenter.z), facing, tableTop, TopTarget());
             PlaceMouth(facing);
             if (PropArt.I) { scenery = gameObject.AddComponent<Scenery>(); scenery.Build(this, facing); gameObject.AddComponent<SkyBreak>().Build(this); }
@@ -99,7 +234,7 @@ namespace Skywright
             tower.onBurstRise += () => Sfx.Play("burst_rise", tower.Center, 1f);
             EnterMenu();   // BGM 由 GameFlow 按页面切（以前这里无条件放局内曲，把标题曲盖掉了）
             Ready = true;
-            if (head) StartCoroutine(Prewarm.Run(head));   // 11-28：开局把所有材质 / 粒子 / 字体在相机前各画一帧，免得头显里第一次出现时卡顿（XR/Prewarm.cs）
+            if (head) RoomScan.I.StartCoroutine(Prewarm.Run(head));   // 挂在 RoomScan 上：开局 / 回菜单的 StopAllCoroutines 不会打断预热   // 11-28：开局把所有材质 / 粒子 / 字体在相机前各画一帧，免得头显里第一次出现时卡顿（XR/Prewarm.cs）
         }
 
         public float TopTarget()
@@ -312,63 +447,59 @@ namespace Skywright
             var t = new GameObject("TableCollider"); t.layer = Layers.Table; t.transform.SetParent(transform, false);
             var bc = t.AddComponent<BoxCollider>();
             bc.center = new Vector3(wellCenter.x, tableTop - 0.02f, wellCenter.z); bc.size = new Vector3(tableSize.x, 0.04f, tableSize.y);
+            // 11-28：虚拟祭坛的坛身也要挡住从侧面掉下去的石块（否则穿坛而过）。中间给井身留 40 cm 方孔（塔会往井里沉），四块拼
+            if (!RealTable)
+            {
+                float hx = VirtualAltar.TopSize.x / 2 - 0.04f, hz = VirtualAltar.TopSize.y / 2 - 0.04f, h = 0.2f, y0 = 0.02f, y1 = tableTop - 0.04f;
+                foreach (var (cx, cz, sx, sz) in new[] { (-(hx + h) / 2, 0f, hx - h, hz * 2), ((hx + h) / 2, 0f, hx - h, hz * 2), (0f, -(hz + h) / 2, h * 2, hz - h), (0f, (hz + h) / 2, h * 2, hz - h) })
+                {
+                    var bgo = new GameObject("AltarBody"); bgo.layer = Layers.Table; bgo.transform.SetParent(transform, false);
+                    var bb = bgo.AddComponent<BoxCollider>(); bb.center = new Vector3(wellCenter.x + cx, (y0 + y1) / 2, wellCenter.z + cz); bb.size = new Vector3(sx, y1 - y0, sz);
+                }
+            }
             var f = new GameObject("FloorCollider"); f.layer = Layers.Table; f.transform.SetParent(transform, false);
             var fc = f.AddComponent<BoxCollider>(); fc.center = new Vector3(0, -0.05f, 0); fc.size = new Vector3(8, 0.1f, 8);
         }
 
+        /// <summary>
+        /// 编辑器假房间（只在编辑器里）：按模拟的房间扫描画出“真实房间”——地板、四面墙、扫描到的天花板（平的 / 斜的）、扫描到的桌子。
+        /// 当透视背景先画、不写深度，虚拟物体全画在它上面（和头显里透视画面的叠法一样）。没扫到桌子就不画桌子（游戏会立虚拟祭坛），
+        /// 没扫到天花板就不画天花板（游戏会挂虚拟天顶）。11-28 以前固定画一张木桌 + 平顶，和头显里的真实情况可能对不上。
+        /// </summary>
         void BuildEditorRoom()
         {
             roomRoot = new GameObject("EditorRoom (only in editor)").transform;
             roomRoot.SetParent(transform, false);
             var wall = new Color(0.86f, 0.85f, 0.82f); var wood = new Color(0.62f, 0.47f, 0.33f);
-            void Box(string n, Vector3 c, Vector3 s, Color col)
+            void Box(string n, Vector3 c, Vector3 s, Color col, Quaternion r = default)
             {
                 var g = GameObject.CreatePrimitive(PrimitiveType.Cube); g.name = n; Destroy(g.GetComponent<Collider>());
-                g.transform.SetParent(roomRoot, false); g.transform.localPosition = c; g.transform.localScale = s;
+                g.transform.SetParent(roomRoot, false); g.transform.SetPositionAndRotation(c, r == default ? Quaternion.identity : r); g.transform.localScale = s;
                 var m = new Material(Shader.Find("Universal Render Pipeline/Lit")); m.SetColor("_BaseColor", col); m.SetFloat("_Smoothness", 0.1f);
-                if (PropArt.I)
-                {   // 模拟头显的透视画面：房间当背景先画、不写深度，虚拟物体（含只写深度的桌面遮挡体）全画在它上面
-                    m.SetFloat("_ZWrite", 0); m.renderQueue = n.StartsWith("Table") ? 1001 : 1000;   // 桌面最后画（盖住桌腿和地板）
-                }
+                m.SetFloat("_ZWrite", 0); m.renderQueue = n.StartsWith("Table") ? 1001 : 1000;   // 透视背景：先画、不写深度；桌面最后画（盖住桌腿和地板）
                 g.GetComponent<Renderer>().sharedMaterial = m;
                 g.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // 真实房间不会给虚拟物体投影
             }
-            Box("Floor", new Vector3(0, -0.01f, 0.5f), new Vector3(5, 0.02f, 5), new Color(0.55f, 0.50f, 0.45f));
-            Box("Ceiling", new Vector3(0, ceiling + 0.01f, 0.5f), new Vector3(5, 0.02f, 5), wall);
-            Box("WallBack", new Vector3(0, ceiling / 2, 2.5f), new Vector3(5, ceiling, 0.02f), wall);
-            Box("WallLeft", new Vector3(-2.5f, ceiling / 2, 0.5f), new Vector3(0.02f, ceiling, 5), wall * 0.95f);
-            Box("WallRight", new Vector3(2.5f, ceiling / 2, 0.5f), new Vector3(0.02f, ceiling, 5), wall * 0.95f);
-            // 桌面中间留出井口（四块拼）
-            float r = G.wellRadius + 0.02f, hx = tableSize.x / 2, hz = tableSize.y / 2, y = tableTop - 0.015f;
-            if (PropArt.I)
+            var c0 = new Vector3(wellCenter.x, 0, wellCenter.z) + Forward * 0.5f;
+            Box("Floor", c0 + Vector3.down * 0.01f, new Vector3(5, 0.02f, 5), new Color(0.55f, 0.50f, 0.45f));
+            float wh = 2.7f;
+            Box("WallBack", c0 + Vector3.up * wh / 2 + Vector3.forward * 2.5f, new Vector3(5, wh, 0.02f), wall);
+            Box("WallLeft", c0 + Vector3.up * wh / 2 + Vector3.left * 2.5f, new Vector3(0.02f, wh, 5), wall * 0.95f);
+            Box("WallRight", c0 + Vector3.up * wh / 2 + Vector3.right * 2.5f, new Vector3(0.02f, wh, 5), wall * 0.95f);
+            var origin = MRRig.I ? MRRig.I.transform : null;
+            foreach (var pl in RoomScan.I.Ceilings(origin))
+                Box("Ceiling", pl.center - pl.normal * 0.01f, new Vector3(Mathf.Min(pl.halfV * 2, 6f), Mathf.Min(pl.halfU * 2, 6f), 0.02f), wall, Quaternion.LookRotation(pl.normal, pl.u));   // 局部 y = u、局部 x = v
+            foreach (var t in RoomScan.I.Tables(origin))
             {
-                Box("Table", new Vector3(wellCenter.x, y, wellCenter.z), new Vector3(tableSize.x, 0.03f, tableSize.y), wood);
+                var r = Quaternion.LookRotation(t.axisB, Vector3.up);
+                var top = t.center;
+                Box("Table", top + Vector3.down * 0.015f, new Vector3(t.halfA * 2, 0.03f, t.halfB * 2), wood, r);   // 局部 z = axisB、局部 x = axisA
                 foreach (var (lx, lz) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
-                    Box("Leg", new Vector3(wellCenter.x + lx * (hx - 0.05f), (tableTop - 0.03f) / 2, wellCenter.z + lz * (hz - 0.05f)), new Vector3(0.05f, tableTop - 0.03f, 0.05f), wood * 0.8f);
-                return;   // 井口由 Scenery 做
+                {
+                    var lp = top + t.axisA * lx * (t.halfA - 0.05f) + t.axisB * lz * (t.halfB - 0.05f); lp.y = (top.y - 0.03f) / 2;
+                    Box("Leg", lp, new Vector3(0.05f, top.y - 0.03f, 0.05f), wood * 0.8f, r);
+                }
             }
-            Box("TableL", new Vector3(wellCenter.x - (hx + r) / 2, y, wellCenter.z), new Vector3(hx - r, 0.03f, tableSize.y), wood);
-            Box("TableR", new Vector3(wellCenter.x + (hx + r) / 2, y, wellCenter.z), new Vector3(hx - r, 0.03f, tableSize.y), wood);
-            Box("TableF", new Vector3(wellCenter.x, y, wellCenter.z - (hz + r) / 2), new Vector3(2 * r, 0.03f, hz - r), wood);
-            Box("TableB", new Vector3(wellCenter.x, y, wellCenter.z + (hz + r) / 2), new Vector3(2 * r, 0.03f, hz - r), wood);
-            foreach (var (lx, lz) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
-                Box("Leg", new Vector3(wellCenter.x + lx * (hx - 0.05f), (tableTop - 0.03f) / 2, wellCenter.z + lz * (hz - 0.05f)), new Vector3(0.05f, tableTop - 0.03f, 0.05f), wood * 0.8f);
-            if (PropArt.I) return;   // 有美术资源时井口由 Scenery 做
-            // 井口（白模）：石圈 + 井壁
-            var ring = new MeshKit();
-            for (int i = 0; i < 48; i++)
-            {
-                float a0 = Mathf.PI * 2 * i / 48, a1 = Mathf.PI * 2 * (i + 1) / 48;
-                Vector3 D(float a) => new(Mathf.Cos(a), 0, Mathf.Sin(a));
-                float ri = G.wellRadius, ro = G.wellRadius + 0.045f, h = Tower.RimHeight;
-                ring.Quad(D(a0) * ri + Vector3.up * h, D(a1) * ri + Vector3.up * h, D(a1) * ro + Vector3.up * h, D(a0) * ro + Vector3.up * h, Vector3.up);
-                ring.Quad(D(a0) * ro, D(a1) * ro, D(a1) * ro + Vector3.up * h, D(a0) * ro + Vector3.up * h, D((a0 + a1) / 2));
-                ring.Quad(D(a0) * ri + Vector3.down * 2.5f, D(a1) * ri + Vector3.down * 2.5f, D(a1) * ri + Vector3.up * h, D(a0) * ri + Vector3.up * h, -D((a0 + a1) / 2));
-            }
-            var rg = new GameObject("WellRing"); rg.transform.SetParent(roomRoot, false); rg.transform.position = new Vector3(wellCenter.x, tableTop, wellCenter.z);
-            rg.AddComponent<MeshFilter>().sharedMesh = ring.ToMesh("SW_WellRing");
-            var rm = new Material(Shader.Find("Universal Render Pipeline/Lit")); rm.SetColor("_BaseColor", new Color(0.78f, 0.74f, 0.66f));
-            rg.AddComponent<MeshRenderer>().sharedMaterial = rm;
         }
 
         void BuildRuler(Quaternion facing)

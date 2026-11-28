@@ -21,7 +21,7 @@ namespace Skywright.EditorTools
         const string PicoSettingPath = "Assets/Resources/PXR_ProjectSetting.asset";
         const string ResultFile = "/tmp/skywright_build.txt";
         // 运行时 Shader.Find / 资源表引用的着色器：保险起见全部加进“总是打包”
-        static readonly string[] RuntimeShaders = { "Skywright/Glow", "Skywright/Rune", "Skywright/Occluder", "Skywright/SkyHole", "Skywright/CeilingOccluder", "Skywright/Crack", "Universal Render Pipeline/Lit", "Universal Render Pipeline/Unlit", "TextMeshPro/Distance Field" };
+        static readonly string[] RuntimeShaders = { "Skywright/Glow", "Skywright/Rune", "Skywright/Occluder", "Skywright/SkyHole", "Skywright/CeilingOccluder", "Skywright/Crack", "Skywright/Coals", "Skywright/Coffer", "Universal Render Pipeline/Lit", "Universal Render Pipeline/Unlit", "TextMeshPro/Distance Field" };
 
         public static string Prepare()
         {
@@ -32,6 +32,7 @@ namespace Skywright.EditorTools
                 c = ScriptableObject.CreateInstance<PXR_ProjectSetting>(); AssetDatabase.CreateAsset(c, PicoSettingPath);
             }
             c.portalInited = true; c.handTracking = true; c.videoSeeThrough = true; c.eyeTracking = true;
+            c.sceneCapture = true;   // 11-28：读系统房间扫描（真桌子 / 天花板）要开它（霓虹巨兽真机验证；不开时读房间静默失败，永远是虚拟桌）
             c.handTrackingSupportType = HandTrackingSupport.ControllersAndHands;
             EditorUtility.SetDirty(c);
             var gs = AssetDatabase.LoadAssetAtPath<GraphicsSettings>("ProjectSettings/GraphicsSettings.asset");
@@ -149,6 +150,11 @@ namespace Skywright.EditorTools
             BuildReport rep;
             try { rep = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { ProjectSetup.ScenePath }, locationPathName = path, target = BuildTarget.Android, targetGroup = BuildTargetGroup.Android, options = BuildOptions.None }); }
             finally { EditorUserBuildSettings.exportAsGoogleAndroidProject = oldExport; }
+            // 11-28：Burst 调试目录（<产品名>_BurstDebugInformation_DoNotShip）带本机路径、不能入库；产品名是中文时后面的脚本按名字找不到它 → 这里直接删
+            if (export)
+                foreach (var dir in new[] { path, Path.GetDirectoryName(path) })
+                    if (Directory.Exists(dir))
+                        foreach (var bd in Directory.GetDirectories(dir, "*_BurstDebugInformation_DoNotShip")) Directory.Delete(bd, true);
             var s = rep.summary;
             return export
                 ? $"{s.result} 导出用时 {s.totalTime.TotalMinutes:0.0} 分钟 错误 {s.totalErrors} 版本 {PlayerSettings.bundleVersion} / {PlayerSettings.Android.bundleVersionCode} → {path}"
@@ -163,6 +169,11 @@ namespace Skywright.EditorTools
             var c = AssetDatabase.LoadAssetAtPath<PXR_ProjectSetting>(PicoSettingPath);
             Ok(c && c.handTracking, "PICO 手势追踪开", "PICO 手势追踪没开（头显里手不出来）");
             Ok(c && c.videoSeeThrough, "PICO 视频透视开", "PICO 视频透视没开（头显里是黑的）");
+            Ok(c && c.sceneCapture, "PICO 场景识别开（读真桌子 / 天花板）", "PICO 场景识别没开（读不到房间扫描，永远是虚拟桌 + 虚拟天顶）");
+            var hi = File.ReadAllText("Assets/_Skywright/Scripts/Runtime/Input/HandInput.cs");
+            Ok(hi.Contains("Sim => Application.isEditor && !XRSettings.isDeviceActive"), "“编辑器模拟”只在编辑器里（真机永远走真手 / 真头）", "Sim 判断在真机上可能成立（XR 还没起来那几帧会关头部追踪、搭假房间、真手失效）");
+            var sg = File.ReadAllText("Assets/_Skywright/Scripts/Runtime/Game/SkyGame.cs");
+            Ok(sg.Contains("if (Application.isEditor) BuildEditorRoom();"), "编辑器假房间只在编辑器里搭（不进头显）", "编辑器假房间可能被搭进头显");
             Ok(PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) == ScriptingImplementation.IL2CPP && PlayerSettings.Android.targetArchitectures == AndroidArchitecture.ARM64, "IL2CPP + ARM64", "脚本后端 / 架构不对");
             Ok(PlayerSettings.Android.applicationEntry == AndroidApplicationEntry.Activity, "入口 Activity（PICO 要求）", "入口不是 Activity");
             Ok(Path.GetFullPath(".").All(ch => ch < 128), "工程路径全英文", "工程路径含中文（安卓打包会卡死）");

@@ -22,7 +22,7 @@ namespace Skywright
         Light sun, wellLight;
         Transform laurelT; Vector3 wellC;
         readonly Transform[] mistDiscs = new Transform[6];
-        const float FlameMin = 0.050f, FlameMax = 0.074f, FlameRate = 24f, GlowSize = 0.14f;   // 火舌大小（米）/ 每秒几缕 / 火光晕直径
+        const float FlameMin = 0.036f, FlameMax = 0.052f, FlameRate = 26f, GlowSize = 0.11f;   // 火舌大小（米）/ 每秒几缕 / 火光晕直径。11-28 用户：先嫌小（俯视）→ 加到 5.0～7.4 cm 又超出盆口 → 宽度收回盆口（6 cm）以内，靠铺满炭堆 + 更密显得满
         const int NB = 3;   // 三座火盆 = 三条命（11-27 试过五座，用户：还是三座）
         readonly ParticleSystem[] flames = new ParticleSystem[NB], smokes = new ParticleSystem[NB], sparks = new ParticleSystem[NB];
         readonly Material[] coalMats = new Material[NB];
@@ -47,7 +47,9 @@ namespace Skywright
             gold.SetColor("_BaseColor", new Color(1f, 0.84f, 0.52f)); gold.SetFloat("_Metallic", 1f); gold.SetFloat("_Smoothness", 0.82f);
             Lighting(facing);
             Well();
-            Occluder();
+            // 11-28：真桌子 → 只写深度的桌面遮挡体（井里的东西只能从井口看见）；没有真桌子 → 立一座大理石祭坛当桌子（实心，井身藏在里面）
+            if (g.RealTable) Occluder(true);
+            else { Altar = VirtualAltar.Build(root, wellC, facing, 3.6f * U + 0.001f, A); Occluder(false); }
             Mouth(g.spawner.mouth);
             Ruler(facing);
         }
@@ -145,7 +147,10 @@ namespace Skywright
         }
 
         // 遮挡体：桌面（挖掉井口）+ 四个侧面，到地面为止。只写深度：井里的东西只能从井口看见。
-        void Occluder()
+        /// <summary>虚拟祭坛（没有真桌子时）</summary>
+        public Transform Altar { get; private set; }
+
+        void Occluder(bool table)
         {
             float hx = game.tableSize.x / 2 - 0.002f, hz = game.tableSize.y / 2 - 0.002f, rh = 3.6f * U + 0.001f, top = -0.0015f, bot = -game.tableTop;
             var angs = new System.Collections.Generic.List<float>();
@@ -172,6 +177,7 @@ namespace Skywright
             fm.vertices = new[] { new Vector3(-F, 0, -F), new Vector3(-F, 0, F), new Vector3(F, 0, F), new Vector3(F, 0, -F) }; fm.triangles = new[] { 0, 1, 2, 0, 2, 3 }; fm.RecalculateNormals(); fm.RecalculateBounds();
             fl.AddComponent<MeshFilter>().sharedMesh = fm;
             var flr = fl.AddComponent<MeshRenderer>(); flr.sharedMaterial = new Material(A.occluder); flr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; flr.receiveShadows = false;
+            if (!table) return;   // 虚拟祭坛：坛身就是实心遮挡，不要只写深度的桌面（否则会把祭坛自己的侧面挡掉）
             var go = new GameObject("TableOccluder"); go.transform.SetParent(root, false); go.transform.position = wellC;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = new Material(A.occluder); r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = false;
@@ -288,11 +294,11 @@ namespace Skywright
                 coal.AddComponent<MeshRenderer>().sharedMaterial = cm; coalMats[i] = A.coals ? cm : null;
                 var f = Particles("Flame", b, A.Glow(A.flameSheet ? A.flameSheet : A.flame, new Color(1.9f, 1.35f, 0.95f, 1f), 0.8f), 30);
                 f.transform.localPosition = new Vector3(0, 0.044f, 0);
-                var fm = f.main; fm.startLifetime = new ParticleSystem.MinMaxCurve(0.65f, 1.0f); fm.startSize = new ParticleSystem.MinMaxCurve(FlameMin, FlameMax);   // 11-28 用户：从上往下看火不够大 → 3.0～4.6 cm 加到 5.0～7.4 cm（比 6 cm 的盆口高出一截）
+                var fm = f.main; fm.startLifetime = new ParticleSystem.MinMaxCurve(0.65f, 1.0f); fm.startSize = new ParticleSystem.MinMaxCurve(FlameMin, FlameMax);
                 fm.startSpeed = new ParticleSystem.MinMaxCurve(0.012f, 0.028f); fm.simulationSpace = ParticleSystemSimulationSpace.World;
                 fm.startRotation = new ParticleSystem.MinMaxCurve(-0.14f, 0.14f);
                 var fe = f.emission; fe.rateOverTime = FlameRate;
-                var fs = f.shape; fs.shapeType = ParticleSystemShapeType.Circle; fs.radius = 0.015f; fs.rotation = new Vector3(-90, 0, 0); fs.radiusThickness = 1f;   // 火舌铺满炭堆（俯视时是一整盆火，不是中间一小簇）
+                var fs = f.shape; fs.shapeType = ParticleSystemShapeType.Circle; fs.radius = 0.013f; fs.rotation = new Vector3(-90, 0, 0); fs.radiusThickness = 1f;   // 火舌铺满炭堆（俯视时是一整盆火，不是中间一小簇）
                 if (A.flameSheet) { var ft = f.textureSheetAnimation; ft.enabled = true; ft.mode = ParticleSystemAnimationMode.Grid; ft.numTilesX = 4; ft.numTilesY = 4; ft.frameOverTime = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0, 1, 1)); ft.cycleCount = 1; }
                 var sol = f.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0, 0.75f), new Keyframe(0.35f, 1f), new Keyframe(1, 0.85f)));
                 var fcl = f.colorOverLifetime; fcl.enabled = true;

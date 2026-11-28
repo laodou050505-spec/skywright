@@ -48,7 +48,7 @@ namespace Skywright
                 delay -= Time.deltaTime;
                 if (delay <= 0) { Spawn(); delay = G.spawnDelay; }
             }
-            else if (current.state != PieceState.Held)
+            else if (current && current.state != PieceState.Held)   // 11-28：稳住时（paused）云口刚好没有块 → 原来这里每帧空引用
             {
                 if (!paused) current.timer -= Time.deltaTime;
                 if (current.state == PieceState.Waiting) Bob(current, mouth.position, 1f);

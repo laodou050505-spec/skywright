@@ -18,7 +18,7 @@ namespace Skywright
         public Texture2D cloudAtlas;   // 4×4 云图集（Tripo 生成）：0～3 积云、4～7 卷云、8～11 塔状积云、12～15 小团云
         public Texture2D cloudWisps;   // 2×2 柔边云气（Tools/art/cloud_wisps.py）：天花板云海
         public Texture2D dustAtlas;    // 2×2 灰泥 / 石粉烟尘
-        public Shader glow, rune, occluder, skyHole, ceilingOccluder, crack, coals;
+        public Shader glow, rune, occluder, skyHole, ceilingOccluder, crack, coals, coffer;
 
         static PropArt cached; static bool tried;
         public static PropArt I { get { if (!cached && !tried) { tried = true; cached = Resources.Load<PropArt>("PropArt"); } return cached; } }

@@ -21,7 +21,9 @@ namespace Skywright
         Material skyMat, occMat, crackMat, shaftMat, shockMat;
         Transform plaster, shock;
         ParticleSystem clouds, dust, fallMotes;
-        float open, warn, heat, shaftK, shockT = -1, cloudSpin, pre;
+        /// <summary>虚拟天顶（没有用真天花板时）</summary>
+        public Transform VirtualCeilingT { get; private set; }
+        float open, warn, heat, shaftK, shockT = -1, cloudSpin, pre, burstT;
         bool broken;
         Material groundCrackMat, chunkPlaster, chunkMarble, columnMat;
         Transform column, capRoot; ParticleSystem groundDust;
@@ -85,6 +87,14 @@ namespace Skywright
             var cr = clouds.rotationOverLifetime; cr.enabled = true; cr.z = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
             var cv = clouds.velocityOverLifetime; cv.enabled = true; cv.space = ParticleSystemSimulationSpace.Local; cv.orbitalY = 0f; cv.radial = 0f;
             Scenery.FadeInOut(clouds, 0.25f);
+            // 11-28：读不到天花板 / 斜顶 → 虚拟天顶：只有破洞那一圈参差的天花板碎片（厚度和洞口断面一样 12 cm），断边藏在云里；
+            //   用户看了整块藻井圆盘说太丑，只要“破洞的厚度”。云环收到碎片外沿一圈
+            if (g.VirtualCeilingOn)
+            {
+                VirtualCeilingT = VirtualCeiling.Build(root, C, holeRadius, 0.24f, 0.12f, 3, A);
+                clouds.transform.localPosition = new Vector3(0, -0.10f, 0);
+                var cs2 = clouds.shape; cs2.radius = holeRadius * 1.1f + 0.36f; cs2.radiusThickness = 0.35f;
+            }
             clouds.Play();
             // 碎块：真刚体（会落到桌面 / 石圈 / 地面 / 塔的台阶上停住），材质分天花板灰泥和地下大理石
             chunkPlaster = pm;
@@ -393,7 +403,9 @@ namespace Skywright
             float warnT = st == GameState.Holding ? Mathf.Clamp01(game.hold / GameTuning.I.holdSeconds) : (st == GameState.Burst ? 1f : (broken ? 1f : 0f));
             warn = Mathf.MoveTowards(warn, warnT, dt * 1.5f);
             // 破顶：塔顶碰到天花板（或爆发 1.6 秒后兜底）
-            if (st == GameState.Burst && !broken && (game.tower.TopY >= game.ceiling - 0.02f || shockT > 3.6f)) Break();
+            burstT = st == GameState.Burst ? burstT + dt : 0f;
+            // 11-28：兜底原来看 shockT > 3.6，可 shockT 到 3 秒就被重置成 −1，兜底永远不触发（塔够不着天花板时卡住不破）→ 单独计爆发时长
+            if (st == GameState.Burst && !broken && (game.tower.TopY >= game.ceiling - 0.02f || burstT > 3.6f)) Break();
             float openT = broken ? 1f : 0f;
             open = broken ? Mathf.MoveTowards(open, openT, dt * (open < 0.7f ? 2.6f : 0.5f)) : Mathf.MoveTowards(open, 0, dt * 0.8f);
             heat = broken ? Mathf.MoveTowards(heat, 0.15f, dt * 0.25f) : 1f;
@@ -401,6 +413,7 @@ namespace Skywright
             shaftK = Mathf.MoveTowards(shaftK, broken ? 1f : 0f, dt * (broken ? 0.8f : 0.6f));
             float eo = Mathf.SmoothStep(0, 1, open);
             foreach (var m in new[] { skyMat, occMat, crackMat }) m.SetFloat("_Open", eo);
+            if (VirtualCeilingT) { Shader.SetGlobalVector("_SW_Hole0", new Vector4(C.x, C.y, C.z, holeRadius * holeScale)); Shader.SetGlobalFloat("_SW_Hole0Open", eo); }   // 虚拟天顶跟着一起破开
             skyMat.SetFloat("_Spin", Time.time * 0.004f);
             crackMat.SetFloat("_Warn", warn); crackMat.SetFloat("_Heat", heat);
             // 预告：塔接近天花板（进度 ≥ 70%）时，天花板上先浮出淡淡的铭文环轮廓
