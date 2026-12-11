@@ -34,6 +34,9 @@ namespace Skywright
         public Transform slider, targetMark;
         public Transform RulerRoot { get; private set; }
         Transform[] drums; float[] drumK; MeshRenderer[] drumR; Transform rulerCap; Material rulerMarble, rulerGlow, rulerSeam; float rulerTopY;
+        // 12-11 PICO 反馈“不理解为什么放下后右侧会升起”：① 一开局整根柱子就有淡淡的虚影直通柱头（= 终点）；
+        //   ② 塔每长高一截，塔顶飞出一缕金光沿弧线落到柱子上，那一节才长出来（因果看得见），落下时一声金铃（一节比一节高）
+        float[] wispArrive; bool[] wispSent; ParticleSystem wispPs; readonly System.Collections.Generic.List<(Vector3 a, Vector3 b, float t0, int i)> wisps = new();
 
         public static Scenery I { get; private set; }
 
@@ -266,6 +269,26 @@ namespace Skywright
                 drums[i] = d;
             }
             rulerTopY = baseY + len;
+            wispArrive = new float[N]; wispSent = new bool[N];
+            // 虚影：整根柱身 + 柱头，淡白半透明（比实心柱细 2 mm，长出来的鼓石正好盖住它）
+            var ghostMat = A.Glow(Texture2D.whiteTexture, new Color(1f, 0.93f, 0.8f, 0.13f), 0.15f);
+            var gh = new GameObject("RulerGhost"); gh.transform.SetParent(r, false);
+            gh.AddComponent<MeshFilter>().sharedMesh = SkyBreak.ColumnMesh(RR - 0.002f, baseY + len, baseY, 12, 0.0025f, 0f, true);
+            var ghr = gh.AddComponent<MeshRenderer>(); ghr.sharedMaterial = ghostMat; ghr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (art && art.Has(Shape.Capital))
+            {
+                var gc = new GameObject("RulerGhostCapital"); gc.transform.SetParent(r, false); gc.transform.localPosition = new Vector3(0, baseY + len, 0); gc.transform.localScale = Vector3.one * 0.8f;
+                var gcm = new GameObject("mesh"); gcm.transform.SetParent(gc.transform, false);
+                var gsz = PieceShapes.Get(Shape.Capital).size * Grid.U; gcm.transform.localPosition = new Vector3(-gsz.x / 2, 0, -gsz.z / 2);
+                gcm.AddComponent<MeshFilter>().sharedMesh = art.meshes[(int)Shape.Capital];
+                var gcr = gcm.AddComponent<MeshRenderer>(); gcr.sharedMaterial = A.Glow(Texture2D.whiteTexture, new Color(1.2f, 0.95f, 0.6f, 0.22f), 0.35f); gcr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            // 金光：一个世界空间粒子系统，飞行中的每缕光每帧沿弧线发几颗粒子（光头 + 拖尾）
+            wispPs = Particles("RulerWisps", r, A.Glow(A.spark ? A.spark : A.mist, new Color(2.2f, 1.5f, 0.65f, 1f), 1f), 600);
+            { var wm = wispPs.main; wm.simulationSpace = ParticleSystemSimulationSpace.World; wm.playOnAwake = true; wm.loop = true; var we = wispPs.emission; we.rateOverTime = 0;
+              var ws = wispPs.shape; ws.enabled = false; var wc = wispPs.colorOverLifetime; wc.enabled = true;
+              var wg = new Gradient(); wg.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.9f, 0.6f), 0), new GradientColorKey(new Color(1f, 0.55f, 0.2f), 1) }, new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(0, 1) }); wc.color = wg;
+              wispPs.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard; wispPs.Play(); }
             // 到顶的柱头（碎块美术的 Capital 缩小到 5 cm 宽）
             if (art && art.Has(Shape.Capital))
             {
@@ -423,6 +446,11 @@ namespace Skywright
                 {
                     // 一节一节长：下面的长满了上面才开始长（0.35 秒一节，末尾略冲过头再落定）
                     bool on = i < want && (i == 0 || drumK[i - 1] > 0.95f);
+                    // 金光先飞到再长（破顶 / 结算时整根一口气长满，不飞光）
+                    bool flyable = game.state is GameState.Playing or GameState.Holding;
+                    if (on && !wispSent[i] && drumK[i] < 0.01f && flyable) LaunchWisp(i);
+                    if (!on && drumK[i] < 0.01f) wispSent[i] = false;
+                    if (on && flyable && Time.time < wispArrive[i]) on = false;
                     drumK[i] = Mathf.MoveTowards(drumK[i], on ? 1f : 0f, dt / 0.35f);
                     float k = drumK[i];
                     bool vis = k > 0.001f; if (drums[i].gameObject.activeSelf != vis) drums[i].gameObject.SetActive(vis);
@@ -439,6 +467,7 @@ namespace Skywright
                     if (drumR[i].sharedMaterial != want2) drumR[i].sharedMaterial = want2;
                 }
                 rulerGlow.SetColor("_EmissionColor", new Color(1f, 0.62f, 0.22f) * near * (0.35f + 0.25f * Mathf.Sin(Time.time * 2.4f)));
+                UpdateWisps();
                 if (rulerCap) { float ck = Mathf.MoveTowards(rulerCap.localScale.x, drumK[N - 1] > 0.95f ? 0.8f : 0f, dt * 1.2f); rulerCap.localScale = Vector3.one * ck; }
             }
             if (laurelT)
@@ -612,6 +641,44 @@ namespace Skywright
             }
             var m = new Mesh { name = "SW_CoalBed" }; m.SetVertices(vs); m.SetColors(cs); m.SetTriangles(ts, 0); m.RecalculateNormals(); m.RecalculateBounds();
             return m;
+        }
+
+        void LaunchWisp(int i)
+        {
+            wispSent[i] = true;
+            var t = game.tower; var a = new Vector3(t.Center.x, t.TopY + 0.01f, t.Center.z);
+            var b = drums[i].position + Vector3.up * 0.05f;
+            float dur = 0.6f; wispArrive[i] = Time.time + dur;
+            wisps.Add((a, b, Time.time, i));
+        }
+
+        void UpdateWisps()
+        {
+            if (!wispPs) return;
+            for (int k = wisps.Count - 1; k >= 0; k--)
+            {
+                var (a, b, t0, i) = wisps[k];
+                float u = Mathf.Clamp01((Time.time - t0) / 0.6f), e = u * u * (3f - 2f * u);
+                var mid = (a + b) * 0.5f + Vector3.up * (0.06f + 0.25f * Vector3.Distance(a, b));   // 往上拱的弧线
+                Vector3 P(float x) => Vector3.Lerp(Vector3.Lerp(a, mid, x), Vector3.Lerp(mid, b, x), x);
+                var head = P(e);
+                var ep = new ParticleSystem.EmitParams { position = head, velocity = Vector3.zero, startSize = 0.032f, startLifetime = 0.10f, startColor = Color.white };
+                wispPs.Emit(ep, 1);
+                for (int j = 0; j < 6; j++)
+                {
+                    var tp = P(Mathf.Max(0f, e - j * 0.02f)) + Random.insideUnitSphere * 0.004f;
+                    var tr = new ParticleSystem.EmitParams { position = tp, velocity = Random.insideUnitSphere * 0.012f, startSize = Random.Range(0.008f, 0.016f), startLifetime = Random.Range(0.45f, 0.8f), startColor = Color.white };
+                    wispPs.Emit(tr, 1);
+                }
+                if (u >= 1f)
+                {
+                    // 到了：一小圈火花 + 一声金铃（一节比一节高，五声音阶循环往上）
+                    for (int j = 0; j < 10; j++) { var sp = new ParticleSystem.EmitParams { position = b, velocity = Random.onUnitSphere * 0.08f, startSize = 0.011f, startLifetime = 0.55f, startColor = Color.white }; wispPs.Emit(sp, 1); }
+                    int[] penta = { 0, 2, 4, 7, 9 };
+                    Sfx.Play("hit_gold", b, 0.32f, 0.7f * Mathf.Pow(2f, (penta[i % 5] + 12 * (i / 5)) / 12f));
+                    wisps.RemoveAt(k);
+                }
+            }
         }
 
         static ParticleSystem Particles(string name, Transform parent, Material mat, int max)

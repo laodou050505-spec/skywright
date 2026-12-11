@@ -27,6 +27,11 @@ namespace Skywright
         public bool RealTable { get; private set; }
         /// <summary>11-28：天花板读不到 / 是斜的 / 高度不合理 → 用浮在云里的虚拟天顶（VirtualCeiling）</summary>
         public bool VirtualCeilingOn { get; private set; }
+        /// <summary>封面破洞（井口前 1.05 m）正上方的天花板高度：平顶时和 ceiling 一样，斜顶时按那一点的真实高度</summary>
+        public float CoverCeiling { get; private set; } = 2.4f;
+        /// <summary>斜顶时井口 / 封面破洞处天花板的倾斜（洞口整体顺着坡度转；平顶为单位旋转）</summary>
+        public Quaternion CeilingTilt { get; private set; } = Quaternion.identity;
+        public Quaternion CoverCeilingTilt { get; private set; } = Quaternion.identity;
         /// <summary>开局时房间判断的结果（日志 / 自查用）</summary>
         public string RoomNote { get; private set; } = "";
         /// <summary>游戏的“前方”：站位 → 井口（水平）</summary>
@@ -100,20 +105,54 @@ namespace Skywright
         ///   这几秒里什么都不画（透视下就是真实房间），比搭好以后再整体挪位置舒服</summary>
         System.Collections.IEnumerator BootDevice()
         {
+            // 12-01 真机：房间扫描第一次读完要约 6.5 秒，原来最多等 5 秒 → 扫描过的房间也来不及用真桌子。
+            //   改为等到第一次读取完成（最多 10 秒）；等待期间面前浮一圈慢慢转、明暗呼吸的金色光环（说明在准备，不是卡住）
             float t0 = Time.unscaledTime, still = 0f; var last = head.transform.position; string why = "超时";
-            while (Time.unscaledTime - t0 < 8f)
+            var ring = BootRing();
+            while (Time.unscaledTime - t0 < 11f)
             {
                 float el = Time.unscaledTime - t0; var p = head.transform.position;
                 still = (p - last).magnitude < 0.004f ? still + Time.unscaledDeltaTime : 0f; last = p;
                 bool pose = head.transform.localPosition.sqrMagnitude > 1e-4f;
                 bool floor = MRRig.FloorSet || el > 3f;
-                bool room = RoomScan.I.Settled || el > 5f;
+                bool room = RoomScan.I.Settled || (RoomScan.I.Done && el > 6f) || el > 10f;
                 if (pose && floor && room && still > 0.3f) { why = "就绪"; break; }
+                if (ring) UpdateBootRing(ring, el, 1f);
                 yield return null;
             }
             Debug.Log($"[筑天][启动] {why} 用时 {Time.unscaledTime - t0:0.0}s 头={head.transform.position} 地面原点={MRRig.FloorSet} 房间={RoomScan.I.Status}");
+            if (ring) RoomScan.I.StartCoroutine(HideBootRing(ring, Time.unscaledTime - t0));
             DecideRoom(false);
             Build();
+        }
+
+        // ── 开局等待时的金色光环：眼前 1.2 m、比视线略低，慢慢跟着头（不贴脸、不瞬移），转动 + 明暗呼吸；结束时缩小淡出 ──
+        Transform BootRing()
+        {
+            var A = PropArt.I; if (!A || !A.ring || !head) return null;
+            var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(q.GetComponent<Collider>()); q.name = "BootRing";
+            q.GetComponent<Renderer>().sharedMaterial = A.Glow(A.ring, new Color(1.5f, 1.05f, 0.5f, 1f), 1f);
+            q.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            q.transform.localScale = Vector3.one * 0.001f;
+            return q.transform;
+        }
+        Vector3 BootRingTarget()
+        {
+            var t = head.transform; var f = Vector3.ProjectOnPlane(t.forward, Vector3.up); if (f.sqrMagnitude < 1e-4f) f = Vector3.forward;
+            return t.position + f.normalized * 1.2f + Vector3.down * 0.12f;
+        }
+        void UpdateBootRing(Transform r, float el, float vis)
+        {
+            var want = BootRingTarget();
+            r.position = el < 0.05f ? want : Vector3.Lerp(r.position, want, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 2.5f));
+            r.rotation = Quaternion.LookRotation(r.position - head.transform.position, Vector3.up) * Quaternion.Euler(0, 0, el * 40f);
+            float grow = Mathf.SmoothStep(0, 1, Mathf.Clamp01(el / 0.6f)), breathe = 1f + 0.06f * Mathf.Sin(el * 2.6f);
+            r.localScale = Vector3.one * Mathf.Max(0.001f, 0.16f * grow * breathe * vis);
+        }
+        System.Collections.IEnumerator HideBootRing(Transform r, float el)
+        {
+            for (float t = 0; t < 0.45f && r; t += Time.unscaledDeltaTime) { UpdateBootRing(r, el + t, 1f - Mathf.SmoothStep(0, 1, t / 0.45f)); yield return null; }
+            if (r) Destroy(r.gameObject);
         }
 
         /// <summary>
@@ -159,22 +198,28 @@ namespace Skywright
                 tableTop = Mathf.Clamp(eye - 0.80f, 0.68f, 0.88f);
                 tableSize = VirtualAltar.TopSize;
             }
-            // 天花板：井口、封面破洞、虚拟天顶前沿正上方各取一次
+            // 天花板（12-11 用户：破开的天花板要高一点，尽量就在玩家房间的真天花板上）：
+            //   只要井口正上方读到了天花板就用真天花板（原来要井口 / 封面破洞 / 前方 1.7 m 三处都读到且都水平，一处没扫全就退成虚拟的）；
+            //   井口正上方是斜顶也照样破在真天花板上：洞开在井口正上方那一点的高度（常见阁楼 30° 左右；> 35° 才退成虚拟）。
+            //   只读不到 / 太低（离桌面不足 1.05 m）/ 太高（> 3.5 m）才用虚拟天顶；虚拟天顶也比原来高（眼高 + 0.62 → + 0.85，上限 2.6 → 2.9 m）
             var ceils = scan.Ceilings(origin);
-            bool flat = true, any = false; float low = float.MaxValue;
-            foreach (float ahead in new[] { 0f, 1.05f, 1.7f })
-            {
-                if (RoomScan.CeilingAt(ceils, realWell + realFwd * ahead, out float h, out float tilt)) { any = true; low = Mathf.Min(low, h); if (tilt > 6f) flat = false; }
-                else flat = false;
-            }
-            VirtualCeilingOn = !(any && flat && low >= tableTop + 1.05f && low <= 3.5f);
+            bool any = RoomScan.CeilingAt(ceils, realWell, out float low, out float tilt, out var nrm);
+            VirtualCeilingOn = !(any && tilt <= 35f && low >= tableTop + 1.05f && low <= 3.5f);
             if (!VirtualCeilingOn) ceiling = low;
             else
             {
-                float c = PlayerPrefs.HasKey("sw_ceiling") ? PlayerPrefs.GetFloat("sw_ceiling") : eye + 0.62f;
-                if (any) c = Mathf.Min(c, low - 0.12f);
-                ceiling = Mathf.Clamp(c, tableTop + 0.95f, 2.6f);
+                float c = PlayerPrefs.HasKey("sw_ceiling") ? PlayerPrefs.GetFloat("sw_ceiling") : eye + 0.85f;
+                if (any && low >= tableTop + 1.05f) c = Mathf.Min(c, low - 0.12f);
+                ceiling = Mathf.Clamp(c, tableTop + 1.05f, 2.9f);
             }
+            bool flat = tilt <= 6f;
+            // 封面破洞在井口前 1.05 m：斜顶时那一点的真实高度不一样 → 单独取（读不到就和井口上方一样）
+            CoverCeiling = ceiling; CeilingTilt = CoverCeilingTilt = Quaternion.identity;
+            // 斜顶：洞口整体顺着那一点的坡度倾斜（存成“游戏坐标系”里的旋转：真桌子对齐会转 XR 原点，这里先换算到对齐后的朝向）
+            var toGame = MRRig.I && RealTable ? Quaternion.Euler(0, Vector3.SignedAngle(Vector3.ProjectOnPlane(realFwd, Vector3.up), Forward, Vector3.up), 0) : Quaternion.identity;
+            if (!VirtualCeilingOn && tilt > 1f) CeilingTilt = Quaternion.FromToRotation(Vector3.down, toGame * nrm);
+            if (!VirtualCeilingOn && RoomScan.CeilingAt(ceils, realWell + realFwd * 1.05f, out float hc, out float tc, out var nc) && hc >= tableTop + 1.05f && hc <= 3.5f)
+            { CoverCeiling = hc; if (tc > 1f && tc <= 35f) CoverCeilingTilt = Quaternion.FromToRotation(Vector3.down, toGame * nc); }
             RoomNote = $"{(RealTable ? $"真桌子（高 {tableTop:0.00} m，可用 {tableSize.x:0.00}×{tableSize.y:0.00}）" : $"虚拟祭坛（高 {tableTop:0.00} m）")}，{(VirtualCeilingOn ? $"虚拟天顶 {ceiling:0.00} m（{(any ? (flat ? "真天花板高度不合适" : "斜顶 / 只扫到一部分") : "没读到天花板")}）" : $"真天花板 {ceiling:0.00} m")}";
             Debug.Log("[筑天][房间] " + RoomNote + "；扫描：" + scan.Status);
             // 对齐：真桌子 → 把真桌子上的井口点挪到游戏井口；虚拟祭坛 → 照旧把玩家对齐到站位（GameFlow 开局时调 AlignPlayer）
@@ -227,6 +272,7 @@ namespace Skywright
             if (!scenery || !scenery.slider) BuildRuler(facing);
             tower.onFallen += _ => UpdateLamps();
             flow = gameObject.AddComponent<GameFlow>(); flow.Build(this, facing);
+            TwistArc.Attach(grabber);   // 12-11：拧手腕时石块外围的金色弧线（走满 = 转 90°）
             grabber.onGrabbed += p => Sfx.Play("pickup", p.Center, 0.7f);
             grabber.onSnapClick += p => Sfx.Play("snap_click", p.Center, 0.6f);
             grabber.onDropped += p => Sfx.Play("release", p.Center, 0.5f);
@@ -425,9 +471,17 @@ namespace Skywright
             return true;
         }
 
+        /// <summary>12-11 三颗星（PICO 反馈“偏简单”：给会玩的人留东西追，但不挡人过关）：① 登顶 ② 一块没掉 ③ 用块不超过 Par</summary>
+        public int LastStars { get; private set; }
+        public int LastUsed { get; private set; }
+        public static int BestStars(int lv) => PlayerPrefs.GetInt("sw_stars_" + lv, 0);
+
         System.Collections.IEnumerator Win()
         {
             SetState(GameState.Burst);
+            LastUsed = spawner.spawned - (spawner.current && spawner.current.state is PieceState.Waiting ? 1 : 0);
+            LastStars = 1 + (tower.fallenCount == 0 ? 1 : 0) + (Level != null && LastUsed <= Level.Par ? 1 : 0);
+            if (!Endless && levelIndex >= 0 && LastStars > BestStars(levelIndex)) { PlayerPrefs.SetInt("sw_stars_" + levelIndex, LastStars); PlayerPrefs.Save(); }
             spawner.Clear();
             yield return tower.Burst(ceiling);
             if (!Endless && levelIndex >= 0) { PlayerPrefs.DeleteKey("sw_loss_" + levelIndex); PlayerPrefs.Save(); }

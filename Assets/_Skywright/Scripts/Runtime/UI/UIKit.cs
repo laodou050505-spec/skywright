@@ -196,7 +196,10 @@ namespace Skywright
 
         // ── 封面台阶这类自带外观的按钮：只用石板的指点 / 按下逻辑，外观由别的组件读 HoverAmt / PressAmt / HoldAmt 自己画 ──
         public bool customVisual;
-        public float HoverAmt => hover; public float PressAmt => press;
+        public float HoverAmt => hover; public float PressAmt => Mathf.Max(press, pending * 0.55f);
+        /// <summary>12-11 PICO 反馈“按钮太灵敏、容易误触” → 捏住时只是按下去一半（Pending），松开才真正按下；捏住时移开就取消</summary>
+        public bool Pending { get; set; }
+        float pending;
         public System.Action onLockedPress;          // 锁着时被按（例：无尽的铜封印晃一下）
         // ── 按住才生效（例：退出游戏）：捏住并一直看着 / 靠近，holdSeconds 后才触发；中途松手或移开就慢慢退回 ──
         public float holdSeconds;
@@ -221,6 +224,7 @@ namespace Skywright
             float dt = Time.unscaledDeltaTime;   // 暂停（timeScale = 0）时按钮照样要有反馈
             hover = Mathf.MoveTowards(hover, Hovered && !locked ? 1f : 0f, dt * 6f);
             press = Mathf.MoveTowards(press, 0f, dt * 4f);
+            pending = Mathf.MoveTowards(pending, Pending && !locked ? 1f : 0f, dt * 10f);
             if (holdSeconds > 0)
             {
                 var hi = HandInput.Instance;
@@ -233,7 +237,7 @@ namespace Skywright
                 else { holding = false; HoldAmt = Mathf.MoveTowards(HoldAmt, 0f, dt * 2.5f); }
             }
             if (customVisual) return;
-            face.localPosition = rest + new Vector3(0, 0, -0.004f * hover + 0.006f * Mathf.Sin(press * Mathf.PI));
+            face.localPosition = rest + new Vector3(0, 0, -0.004f * hover + 0.006f * Mathf.Sin(press * Mathf.PI) + 0.004f * pending);
             foreach (Transform c in face.Find("frame")) c.GetComponent<Renderer>().sharedMaterial = hover > 0.5f ? UIKit.GoldGlow : UIKit.Gold;
             var stone = face.Find("stone").GetComponent<Renderer>(); var want = locked ? UIKit.MarbleDim : UIKit.Marble; if (stone.sharedMaterial != want) stone.sharedMaterial = want;
             if (label) label.tmp.alpha = locked ? 0.45f : 1f;
@@ -319,13 +323,25 @@ namespace Skywright
             return near;
         }
 
+        // ── 12-11 PICO 测试反馈“按钮点击有时过于灵敏、容易误触” ──
+        //   ① 视线扫过不算：眼睛 / 头朝向要在同一个按钮上停留 DwellSec 才算选中（手伸到按钮 6 cm 内是“直接指”，不用等）；
+        //   ② 捏住 ≠ 按下：捏住时按钮只下沉一半、亮一圈（Pending），松开时还对着它才真正按下；捏着移开 / 换了按钮 = 取消；
+        //   ③ 刚放下石块的 0.6 秒里，这只手的隔空捏不算（放块时手指还没张开 / 再捏一下，最容易误按到结算按钮）。
+        //   按住类按钮（退出游戏）照旧：捏住开始计时，满了才触发。
+        const float DwellSec = 0.25f, DropCooldown = 0.6f;
+        Tablet gazeOn; float gazeT;
+        readonly Tablet[] armed = new Tablet[2]; readonly bool[] armedDirect = new bool[2];
+        readonly bool[] wasHeld = new bool[2]; readonly float[] coolUntil = new float[2];
+
         void Update()
         {
             if (!input) return;
-            if (MouseUpdate()) return;
+            for (int s = 0; s < 2; s++) { bool held = grabber && grabber.Held(s); if (wasHeld[s] && !held) coolUntil[s] = Time.unscaledTime + DropCooldown; wasHeld[s] = held; }
+            if (MouseUpdate()) { ClearArmed(); return; }
             var poked = PokeUpdate();
             Tablet best = null; float bestS = float.MaxValue; bool bestDirect = false;
             if (poked) { best = poked; bestS = -1f; bestDirect = true; }   // 指尖在可戳按钮前面：它优先高亮
+            Tablet gazeBest = null; float gazeS = float.MaxValue;
             foreach (var t in Tablet.All)
             {
                 if (!t || !t.isActiveAndEnabled) continue;
@@ -336,9 +352,9 @@ namespace Skywright
                     float d = Vector3.Distance(h.pinchPoint, c) - Mathf.Max(t.size.x, t.size.y) * 0.4f;
                     if (d < 0.06f && d < bestS) { bestS = d; best = t; bestDirect = true; }
                 }
-                if (!bestDirect && !t.directOnly)
+                if (!t.directOnly)
                 {
-                    // 11-28：眼睛和头的朝向都算、取更对得准的那个（眼动校准偏了、或读不到眼动时，转头对准也能选中）；容差 6° / 8°
+                    // 眼睛和头的朝向都算、取更对得准的那个（眼动校准偏了、或读不到眼动时，转头对准也能选中）；容差 6° / 8°
                     var g = input.Gaze; float half = Mathf.Rad2Deg * Mathf.Atan2(Mathf.Max(t.size.x, t.size.y) * 0.5f, Vector3.Distance(g.origin, c));
                     float ang = Vector3.Angle(g.direction, c - g.origin) - half, lim = input.EyeTracked ? 6f : 8f;
                     if (input.cam)
@@ -346,19 +362,37 @@ namespace Skywright
                         var hr = input.cam.transform; float ah = Vector3.Angle(hr.forward, c - hr.position) - half;
                         if (ah - 8f < ang - lim) { ang = ah; lim = 8f; }
                     }
-                    if (ang < lim && 10f + ang < bestS) { bestS = 10f + ang; best = t; }
+                    if (ang < lim && ang < gazeS) { gazeS = ang; gazeBest = t; }
                 }
             }
+            // 视线选中要停留：换了按钮就重新计时；捏着的那个按钮不受停留限制（捏住后视线小抖动不取消）
+            if (gazeBest != gazeOn) { gazeOn = gazeBest; gazeT = 0f; } else gazeT += Time.unscaledDeltaTime;
+            bool gazeReady = gazeOn && (gazeT >= DwellSec || gazeOn == armed[0] || gazeOn == armed[1]);
+            if (!bestDirect && gazeReady) best = gazeOn;
             foreach (var t in Tablet.All) if (t) t.Hovered = t == best;
             if (best != Hovered && best) Sfx.Play("ui_hover", best.transform.position, 0.35f);
             Hovered = best;
-            if (!best) return;
             for (int s = 0; s < 2; s++)
             {
-                if (!input.pinchDown[s] || !input.hands[s].tracked || (grabber && grabber.Held(s))) continue;
-                bool near = Vector3.Distance(input.hands[s].pinchPoint, best.transform.position) - Mathf.Max(best.size.x, best.size.y) * 0.4f < 0.06f;
-                if (near || !best.directOnly) { best.Press(); return; }
+                var h = input.hands[s];
+                // 已经捏住某个按钮：松开 → 还对着它就按下；捏着移开 / 手跟丢 → 取消
+                if (armed[s])
+                {
+                    var a = armed[s];
+                    bool still = a && a.isActiveAndEnabled && (best == a || (armedDirect[s] && h.tracked && Vector3.Distance(h.pinchPoint, a.transform.position) - Mathf.Max(a.size.x, a.size.y) * 0.4f < 0.09f));
+                    if (!still || !h.tracked) { Disarm(s); continue; }
+                    if (!h.pinch) { Disarm(s); a.Press(); return; }
+                    continue;
+                }
+                if (!best || !input.pinchDown[s] || !h.tracked || (grabber && grabber.Held(s))) continue;
+                bool near = Vector3.Distance(h.pinchPoint, best.transform.position) - Mathf.Max(best.size.x, best.size.y) * 0.4f < 0.06f;
+                if (!near && (best.directOnly || Time.unscaledTime < coolUntil[s])) continue;
+                if (best.holdSeconds > 0) { best.Press(); return; }   // 按住类：捏住就开始计时
+                armed[s] = best; armedDirect[s] = near; best.Pending = true;
+                Sfx.Play("ui_hover", best.transform.position, 0.45f, 0.8f);   // 捏住：低一点的一声“嗒”（松开才是确认音）
             }
         }
+        void Disarm(int s) { if (armed[s] && armed[s] != armed[1 - s]) armed[s].Pending = false; armed[s] = null; }
+        void ClearArmed() { Disarm(0); Disarm(1); }
     }
 }

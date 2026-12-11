@@ -1,6 +1,6 @@
 // 云口：一块块吐碎块（方案第 3 节）。同一时间只有一块“当前块”（云口里 / 悬停 / 手里），
 // 它落下后过 spawnDelay 秒吐下一块；下一块提前缩小悬在旁边当预告。
-// 当前块不在手里时 12 秒倒计时，超时自己掉到塔上（落点在塔顶范围内随机）。
+// 当前块在云口一直等着，直到玩家来拿（12-11 起不再超时自己掉到塔上）。
 using UnityEngine;
 
 namespace Skywright
@@ -52,7 +52,8 @@ namespace Skywright
             {
                 if (!paused) current.timer -= Time.deltaTime;
                 if (current.state == PieceState.Waiting) Bob(current, mouth.position, 1f);
-                if (current.timer <= 0) AutoDrop(current);
+                // 12-11 PICO 反馈“玩着玩着莫名其妙就过关了”：原来 12 秒没人拿，石块会自己掉到塔顶（塔自己长高、甚至自己过关）。
+                //   改为一直在云口等着玩家来拿（AutoDrop 只留给测试用）
             }
             if (preview) Bob(preview, mouth.position + mouth.right * -0.11f + Vector3.up * 0.02f, 0.55f);
         }

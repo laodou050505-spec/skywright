@@ -207,8 +207,8 @@ namespace Skywright
                 if (nameT == null) return;
                 var lv = Levels.Get(li);
                 nameT.keyEn = "Tier " + Roman[li] + "  ·  " + lv.en; nameT.Set("第 " + Roman[li] + " 层  ·  " + lv.zh);
-                string st = li < Cleared ? "已登顶" : li == Cleared ? "下一层" : "尚未开启";
-                stateT.Set(st);
+                if (li < Cleared) { int sc = Mathf.Clamp(SkyGame.BestStars(li), 1, 3); stateT.key = $"已登顶 · {sc} / 3 颗金太阳"; stateT.keyEn = $"Cleared · {sc} / 3 suns"; stateT.Apply(); }
+                else stateT.Set(li == Cleared ? "下一层" : "尚未开启");
             }
             int next = Mathf.Min(Cleared, n - 1);
             for (int i = 0; i < n; i++)
@@ -227,9 +227,13 @@ namespace Skywright
                 if (li == next && !done) st.baseGlow = 0.22f;                    // 下一层：金字常亮微光（不闪）
                 if (done)
                 {
-                    var b = st.mesh.bounds;
-                    var sun = UIKit.Sun(st.body, "doneSun", new Vector3(0, b.max.y + 0.0006f, b.center.z + 0.004f), 0.0085f, 0.0014f, UIKit.Gold);
-                    if (sun) sun.transform.localRotation = Quaternion.Euler(90f, 0, 0);   // 平嵌在踏面上
+                    // 12-11：踏面嵌 1～3 枚金太阳 = 这一层拿到的星数（没拿到的位置是暗铜小太阳，看得出还能再拿）
+                    var b = st.mesh.bounds; int stars = Mathf.Clamp(SkyGame.BestStars(li), 1, 3);
+                    for (int k2 = 0; k2 < 3; k2++)
+                    {
+                        var sun = UIKit.Sun(st.body, "doneSun" + k2, new Vector3((1 - k2) * 0.021f, b.max.y + 0.0006f, b.center.z + 0.004f), 0.0075f, 0.0014f, k2 < stars ? UIKit.Gold : UIKit.MarbleDim);
+                        if (sun) sun.transform.localRotation = Quaternion.Euler(90f, 0, 0);   // 平嵌在踏面上
+                    }
                 }
                 st.tablet.gameObject.AddComponent<HoverHook>().onHover = () => ShowTier(li);
             }
@@ -330,9 +334,9 @@ namespace Skywright
         // 11-27 用户：结算 / 暂停石阶离玩家太近、看不清（原来最低一级在眼睛右下 0.6 m、俯视约 65°，几乎在脚边）→
         //   挪到标尺柱外侧（标尺柱在井口右 0.30、前 −0.04，7 cm 粗，赢了会一直长到天花板；第一次挪到右 0.36 时正好被它穿过）：
         //   石阶中心右 0.56，左缘离柱子约 8 cm；最低一级离眼约 0.9 m、俯视约 32°，残碑俯视约 18°。手够不着时看着捏（石阶都支持）
-        internal Vector3 StackStep(int i) { float[] dx = { 0f, 0.01f, -0.006f }; return P(0.56f + dx[Mathf.Clamp(i, 0, 2)], 0.40f + 0.075f * i, -0.04f + 0.05f * i); }
+        internal Vector3 StackStep(int i) { float[] dx = { 0f, 0.01f, -0.006f }; return P(0.61f + dx[Mathf.Clamp(i, 0, 2)], 0.40f + 0.075f * i, -0.04f + 0.05f * i); }   // 12-11：右移 5 cm，残碑左端不再被罗马柱挡住
         internal static readonly float[] StackYaw = { -2f, 1.5f, -1f };
-        internal Vector3 StackTitle(int n) => P(0.57f, 0.44f + 0.075f * n, -0.06f + 0.05f * n);
+        internal Vector3 StackTitle(int n) => P(0.62f, 0.44f + 0.075f * n, -0.06f + 0.05f * n);
 
         CoverStone InGameStack(string title, (string key, System.Action act)[] acts)
         {
@@ -544,6 +548,7 @@ namespace Skywright
                     // 残碑下沿刻上“第 III 层 · 关名”
                     var lv = UIKit.Carved(plaque.transform, "", StoneUI.OnFace(plaque, 0, 0, 0.015f, 0.0006f) + new Vector3(plaque.mesh.bounds.center.x, 0, 0), 0.0125f, W * 0.86f);
                     lv.key = $"第 {Roman[game.levelIndex]} 层 · {game.Level.zh}"; lv.keyEn = $"Level {Roman[game.levelIndex]} · {game.Level.en}"; lv.Apply();
+                    ResultStars(plaque, W);
                     if (game.levelIndex >= Levels.All.Count - 1)
                     {
                         var all = UIKit.Carved(plaque.transform, "十二层都已登顶", StoneUI.OnFace(plaque, 0, 0, plaque.mesh.bounds.size.y - 0.013f, 0.0006f) + new Vector3(plaque.mesh.bounds.center.x, 0, 0), 0.0115f, W * 0.86f); all.color = UIKit.InkAccent; all.Apply();
@@ -577,6 +582,42 @@ namespace Skywright
             }
             hud.gameObject.SetActive(false);
             StartCoroutine(Rise(pageRoot));
+        }
+
+        /// <summary>12-11 结算的三颗星：残碑顶上一排三枚金太阳（拿到的金色、一枚一枚亮起 + 一声比一声高的金铃，没拿到的暗铜），
+        ///   下面一行小字说明每一颗：登顶 · 一块没掉 · 用块 ≤ N（这一局用了几块）</summary>
+        void ResultStars(CoverStone plaque, float W)
+        {
+            int stars = game.LastStars, par = game.Level.Par, used = game.LastUsed;
+            var b = plaque.mesh.bounds; float top = b.max.y;
+            var row = new GameObject("Stars").transform; row.SetParent(plaque.transform, false);
+            row.localPosition = new Vector3(b.center.x, top + 0.032f, b.center.z);
+            var cap = UIKit.Carved(plaque.transform, "", StoneUI.OnFace(plaque, 0, 0, b.size.y - 0.016f, 0.0006f) + new Vector3(b.center.x, 0, 0), 0.0105f, W * 0.9f);
+            bool noFall = game.tower.fallenCount == 0, under = used <= par;
+            cap.key = $"登顶 · 不掉块 · {par} 块内（这局 {used} 块）";
+            cap.keyEn = $"Summit · No drops · Par {par} ({used} used)"; cap.Apply();
+            StartCoroutine(LightStars(row, stars));
+        }
+        IEnumerator LightStars(Transform row, int stars)
+        {
+            var suns = new Transform[3];
+            for (int k = 0; k < 3; k++)
+            {
+                // 石件正面朝玩家：阅读方向向右 = 本地 −x（第一颗在左）；没拿到的是白大理石刻的太阳，拿到的变金
+                var s = UIKit.Sun(row, "Star" + k, new Vector3((1 - k) * 0.05f, 0, 0), 0.018f, 0.004f, UIKit.Marble);
+                if (s) { s.transform.localRotation = Quaternion.Euler(0, 180f, 0); suns[k] = s.transform; }
+            }
+            yield return new WaitForSeconds(0.9f);   // 等结算石阶升好
+            int[] semi = { 0, 4, 7 };
+            for (int k = 0; k < stars && k < 3; k++)
+            {
+                if (!suns[k]) yield break;
+                var r = suns[k].GetComponent<Renderer>(); r.sharedMaterial = UIKit.Gold;
+                Sfx.Play("hit_gold", suns[k].position, 0.5f, 0.8f * Mathf.Pow(2f, semi[k] / 12f));
+                for (float t = 0; t < 0.3f; t += Time.deltaTime) { if (suns[k]) suns[k].localScale = Vector3.one * (1f + 0.35f * Mathf.Sin(t / 0.3f * Mathf.PI)); yield return null; }
+                if (suns[k]) suns[k].localScale = Vector3.one;
+                yield return new WaitForSeconds(0.25f);
+            }
         }
 
 #if UNITY_EDITOR

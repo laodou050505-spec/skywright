@@ -155,7 +155,8 @@ namespace Skywright
             float wt = 0;
             while (wt < 12f && game.state is GameState.Playing or GameState.Holding or GameState.Burst) { wt += Time.deltaTime; yield return null; }
             planner?.Dispose(); planner = null;
-            Log($"结束：{game.state}  用块 {placed}  塔高 {tower.Height * 100:0.0}cm  掉 {tower.fallenCount}  用时 {Time.time - t0:0}s");
+            float tw = 0; while (game.state == GameState.Burst && tw < 12f) { tw += Time.deltaTime; yield return null; }   // 等判胜算完星
+            Log($"结束：{game.state}  用块 {placed}  塔高 {tower.Height * 100:0.0}cm  掉 {tower.fallenCount}  星 {(game.state == GameState.Won ? game.LastStars : 0)}  用时 {Time.time - t0:0}s");
             done = true;
         }
 

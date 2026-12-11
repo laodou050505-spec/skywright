@@ -33,7 +33,7 @@ namespace Skywright
             var art = CoverArt.I; var A = PropArt.I; if (!art || art.titan == null || !art.titan.mesh) return;
             // 尺寸：云座底在桌面下 25 cm，柱头顶到天花板下 1 cm（模型高 1）
             baseY = game.tableTop - 0.25f;
-            titanH = Mathf.Max(1.2f, game.ceiling - 0.01f - baseY);
+            titanH = Mathf.Max(1.2f, game.CoverCeiling - 0.01f - baseY);
             var at = W + fwd * 1.05f + right * 0.02f;
             titan = new GameObject("Titan").transform; titan.SetParent(transform, false);
             titan.rotation = F * Quaternion.Euler(0, -90f, 0);     // 模型正面朝 −x（导入时 x 取反后）→ 转到朝玩家（−fwd）
@@ -47,7 +47,7 @@ namespace Skywright
             {
                 float R = holeR;   // 0.78：柱头顶板宽约 0.86 m：洞口要比它大，天空才从柱头四周露出来（0.42 时整个被挡住）
                 holeRoot = new GameObject("CoverHole").transform; holeRoot.SetParent(transform, false);
-                holeRoot.position = new Vector3(at.x, game.ceiling - 0.002f, at.z);
+                holeRoot.position = new Vector3(at.x, game.CoverCeiling - 0.002f, at.z); holeRoot.rotation = game.CoverCeilingTilt;
                 skyMat = new Material(A.skyHole); skyMat.SetFloat("_Radius", R); skyMat.SetFloat("_Open", 0f);
                 skyMat.SetTexture("_Sky", A.skyDawn); skyMat.SetFloat("_Exposure", 1.05f);
                 skyMat.SetFloat("_Flatten", 0.25f);   // 没有穹顶油画时的退路：全景天空把视线压向地平线

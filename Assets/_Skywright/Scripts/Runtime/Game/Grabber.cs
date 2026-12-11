@@ -26,6 +26,8 @@ namespace Skywright
             public float yaw, roll, pitch, blend; public int axis = -1, step;   // axis / step：正在转的那根轴（-1 没有）和方向（±1）
             public float animT; public float[] slack = new float[3];             // animT：自动转 90° 的进度；slack：手腕回正时要先“空转”掉的角度（棘轮）
             public Vector3 axisP;                                                // 左右横轴（塔格子的水平轴，和视线横轴垂直）
+            public float overT;                                                  // 超过触发角度已经多久（要保持 0.1 秒才转，搬动中一闪而过的手腕角度不算）
+            public float leadFrac; public int leadAxis = -1, leadSign;           // 拧的进度（0～1，金色弧线用）、哪根轴、方向
         }
         /// <summary>机器人打关用：角度完全跟手（它测的是关卡本身能不能过）</summary>
         public static bool freeRotate;
@@ -37,6 +39,15 @@ namespace Skywright
         GameObject ghost; MeshFilter ghostMf; MeshRenderer ghostMr;
         Transform dropLine, landRing; Material lineMat, ringMat;   // 落点指示：块底 → 落点的竖直金线 + 落点光环
         public bool Aiming { get; private set; }
+        /// <summary>金色弧线用：这只手正在拧哪根轴（世界方向）、往哪边、拧到了几成（0～1；没捏 / 正在自动转时为 0），以及碎块中心和大小</summary>
+        public bool TwistInfo(int side, out Vector3 axis, out int sign, out float frac, out Vector3 center, out float radius)
+        {
+            var g = grips[side]; axis = Vector3.up; sign = 1; frac = 0; center = default; radius = 0.05f;
+            if (!g.piece || freeRotate || g.leadAxis < 0) return false;
+            axis = g.leadAxis == 0 ? Vector3.up : g.leadAxis == 1 ? g.axisH : g.axisP; sign = g.leadSign; frac = g.axis >= 0 ? 0f : g.leadFrac;
+            var b = g.piece.WorldBounds(); center = b.center; radius = b.extents.magnitude + 0.025f;
+            return true;
+        }
         InputTuning T => InputTuning.I;
 
         public Piece Held(int side) => grips[side].piece;
@@ -125,7 +136,9 @@ namespace Skywright
             g.baseRot = SnapRot(best.transform.rotation, tower.Frame, out _);
             g.from = best.transform.rotation; g.blend = 0;
             g.hand0 = g.handPrev = h.rot; g.off0 = best.transform.position - h.pinchPoint;
-            g.yaw = g.roll = g.pitch = 0; g.axis = -1; g.step = 0; g.animT = 0; g.slack[0] = g.slack[1] = g.slack[2] = 0;
+            g.yaw = g.roll = g.pitch = 0; g.axis = -1; g.step = 0; g.animT = 0; g.slack[0] = g.slack[1] = g.slack[2] = 0; g.overT = 0; g.leadFrac = 0; g.leadAxis = -1;
+            // 捏住时自动摆正到格子方向：歪得明显（> 8°）时响一声轻“嗒”，让人知道是自己摆正的（12-11 PICO 反馈）
+            if (Quaternion.Angle(best.transform.rotation, g.baseRot) > 8f) Sfx.Play("snap_click", best.Center, 0.35f, 1.25f);
             // 横轴 = 塔格子的水平轴里最接近玩家视线水平朝向的那根（碎块常在头正前下方，“头 → 碎块”的水平分量太小不可靠）
             var fwd = Camera.main ? Camera.main.transform.forward : Vector3.forward; fwd.y = 0;
             if (fwd.sqrMagnitude < 1e-4f) fwd = Camera.main ? Camera.main.transform.up : Vector3.forward; fwd.y = 0;   // 正低头看时用头顶方向
@@ -221,8 +234,10 @@ namespace Skywright
                 // 哪根轴转得明显最多（≥ 25°，且是另外两根的 1.6 倍）就触发那根
                 int best = 0; float bv = 0f, second = 0f;
                 for (int k = 0; k < 3; k++) { float v = Mathf.Abs(Acc(g, k)); if (v > bv) { second = bv; bv = v; best = k; } else if (v > second) second = v; }
-                if (bv >= T.rotTrigger && bv >= second * 1.6f)
+                g.overT = bv >= T.rotTrigger && bv >= second * 1.6f ? g.overT + Time.deltaTime : 0f;
+                if (g.overT >= 0.1f)
                 {
+                    g.overT = 0f;
                     float dir = Mathf.Sign(Acc(g, best));
                     g.axis = best; g.step = (int)dir; g.animT = 0f;
                     g.slack[best] += Acc(g, best);                          // 拧过去的这一下，回正时空转
@@ -231,15 +246,17 @@ namespace Skywright
                 }
             }
             Quaternion R;
-            if (g.axis >= 0) { float e = g.animT * g.animT * (3 - 2 * g.animT); R = AxisRot(g, g.step * 90f * e); }
+            if (g.axis >= 0) { float e = g.animT * g.animT * (3 - 2 * g.animT); R = AxisRot(g, g.step * 90f * e); g.leadFrac = 0f; }
             else
             {
                 // 还没触发：最明显的那根轴微微跟手（最多约 9°），看得出在响应
                 int lead = 0; float lv = 0f; for (int k = 0; k < 3; k++) if (Mathf.Abs(Acc(g, k)) > Mathf.Abs(lv)) { lv = Acc(g, k); lead = k; }
                 R = AxisRotOn(g, lead, Mathf.Clamp(lv, -T.rotTrigger, T.rotTrigger) * LeadK);
+                g.leadAxis = lead; g.leadSign = lv >= 0 ? 1 : -1; g.leadFrac = Mathf.Clamp01(Mathf.Abs(lv) / T.rotTrigger);
             }
             var rot = R * g.baseRot;
-            if (g.blend < 1) { g.blend = Mathf.Min(1, g.blend + Time.deltaTime / 0.12f); rot = Quaternion.Slerp(g.from, rot, g.blend * g.blend * (3 - 2 * g.blend)); }
+            // 捏住时摆正放慢（0.12 → 0.25 秒），看得出是“自己摆正”
+            if (g.blend < 1) { g.blend = Mathf.Min(1, g.blend + Time.deltaTime / 0.25f); rot = Quaternion.Slerp(g.from, rot, g.blend * g.blend * (3 - 2 * g.blend)); }
             // 以捏合点为支点
             var pos = h.pinchPoint + R * g.off0;
             p.transform.SetPositionAndRotation(pos, rot);

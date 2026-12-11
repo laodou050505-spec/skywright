@@ -161,16 +161,18 @@ namespace Skywright
         }
 
         /// <summary>某点 (x,z) 正上方的天花板：高度、坡度（度）。没有覆盖这一点的天花板时返回 false</summary>
-        public static bool CeilingAt(List<Plane> planes, Vector3 p, out float height, out float tilt)
+        public static bool CeilingAt(List<Plane> planes, Vector3 p, out float height, out float tilt) => CeilingAt(planes, p, out height, out tilt, out _);
+        /// <summary>同上，另给出那块天花板的法线（世界，朝下）</summary>
+        public static bool CeilingAt(List<Plane> planes, Vector3 p, out float height, out float tilt, out Vector3 normal)
         {
-            height = 0; tilt = 0; bool ok = false;
+            height = 0; tilt = 0; normal = Vector3.down; bool ok = false;
             foreach (var pl in planes)
             {
                 if (Mathf.Abs(pl.normal.y) < 0.2f) continue;   // 几乎竖直的不算天花板
                 float y = pl.center.y - (pl.normal.x * (p.x - pl.center.x) + pl.normal.z * (p.z - pl.center.z)) / pl.normal.y;
                 var q = new Vector3(p.x, y, p.z) - pl.center;
                 if (Mathf.Abs(Vector3.Dot(q, pl.u)) > pl.halfU + 0.05f || Mathf.Abs(Vector3.Dot(q, pl.v)) > pl.halfV + 0.05f) continue;
-                if (!ok || y < height) { height = y; tilt = Vector3.Angle(pl.normal, Vector3.down); ok = true; }
+                if (!ok || y < height) { height = y; tilt = Vector3.Angle(pl.normal, Vector3.down); normal = pl.normal; ok = true; }
             }
             return ok;
         }

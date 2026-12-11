@@ -40,7 +40,7 @@ namespace Skywright
             game = g;
             root = new GameObject("SkyBreak").transform; root.SetParent(transform, false);
             C = new Vector3(g.wellCenter.x, g.ceiling, g.wellCenter.z);
-            root.position = C;
+            root.position = C; root.rotation = g.CeilingTilt;   // 12-11：斜顶时洞口顺着真实天花板的坡度（平顶 / 虚拟天顶时不转）
             float R = holeRadius, big = 3f;
             // 天花板平面（朝下）：带洞遮挡体、洞里的天空、裂纹贴花各一张
             skyMat = new Material(A.skyHole); occMat = new Material(A.ceilingOccluder); crackMat = new Material(A.crack);
