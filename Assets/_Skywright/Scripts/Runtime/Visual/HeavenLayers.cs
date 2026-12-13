@@ -6,7 +6,7 @@
 //       上层：一圈 16 根更高的柱廊，额枋上起鼓座，扣一座藻井穹顶，正中圆形天窗，太阳在天窗外。
 //   细节：柱础按阿提卡式车削（方板 + 下圆环 + 凹线 + 上圆环）；柱身 12 道凹槽；柱头用游戏里的精模爱奥尼克柱头；
 //         额枋三层退台 + 金珠线，檐壁，内侧一圈齿饰，檐口；额枋底面每个柱间一朵金花；
-//         穹顶 5 圈 × 28 格真凹进去的藻井（两级退台），格心青金石色、嵌金花，天窗一圈金边。
+//         穹顶 5 圈 × 28 格真凹进去的藻井（两级退台），格心略深的大理石、嵌金色玫瑰花饰，天窗一圈金边（12-13 用户：蓝底金星不搭风格，改掉）。
 //   材质：大理石带法线贴图；仰视看到的多是背光面，用“带纹理的自发光”补亮（自发光贴图 = 大理石本身），不是一片平涂色。
 using UnityEngine;
 using System.Collections.Generic;
@@ -25,7 +25,7 @@ namespace Skywright
         public Vector3 PlacedEye { get; private set; }
         int chapter = -1;
         MaterialPropertyBlock mpb;
-        static readonly Color MarbleC = new(0.94f, 0.91f, 0.86f), PanelC = new(0.20f, 0.31f, 0.66f);
+        static readonly Color MarbleC = new(0.94f, 0.91f, 0.86f), PanelC = new(0.80f, 0.75f, 0.67f);
 
         /// <summary>holeCenter = 洞心（天花板平面上），holeR = 洞口半径</summary>
         public static HeavenLayers Build(Transform parent, string name, Vector3 holeCenter, float holeR, int seed = 1)
@@ -167,9 +167,9 @@ namespace Skywright
                     }
                     else if (m == panelMat)
                     {
-                        // 藻井格心：青金石蓝，补光也用蓝（混进暖色天光会发灰成炭色，12-13 截图自查）
-                        mpb.SetColor("_BaseColor", Color.Lerp(PanelC, haze, k * 0.15f));
-                        mpb.SetColor("_EmissionColor", PanelC * (0.5f + 0.2f * k) * Mathf.Lerp(1f, emK, 0.5f));
+                        // 藻井格心：12-13 用户嫌蓝底金星不搭 → 和边框同一种大理石、略深一点（凹进去本来就暗），补光比边框弱，靠阴影出层次
+                        mpb.SetColor("_BaseColor", Color.Lerp(PanelC, haze, k * 0.4f));
+                        mpb.SetColor("_EmissionColor", Color.Lerp(PanelC, haze, 0.35f + k * 0.3f) * (0.14f + 0.2f * k) * emK);
                     }
                     else mpb.SetColor("_EmissionColor", Color.Lerp(Color.white, haze, 0.4f) * (0.2f + 0.25f * k) * emK);
                     r.SetPropertyBlock(mpb, i);
@@ -226,7 +226,7 @@ namespace Skywright
             for (int i = 0; i < n; i++)
             {
                 float an = Mathf.PI * 2 * i / n; var p = new Vector3(Mathf.Cos(an), 0, Mathf.Sin(an)) * rr + Vector3.up * (shaftY1 + capH);
-                b.Rosette(p, Vector3.down, 0.55f * c, 0.12f * c, 1);
+                b.Rosette(p, Vector3.down, 0.55f * c, 0.12f * c, 1, true);
             }
             b.Ring(rr - 1.3f * c, rr + 1.3f * c, y, y + 1.0f * c, 64, 0); y += 1.0f * c;
             // 齿饰：檐口下内侧一圈小方块
@@ -257,7 +257,7 @@ namespace Skywright
             return root;
         }
 
-        /// <summary>藻井穹顶（从里往上看）：椭球面 5 圈 × 28 格，每格一圈边框 + 往外凹进去的格心（两级退台、青金石色）+ 金花；顶上天窗一圈金边。返回穹顶最高点高度</summary>
+        /// <summary>藻井穹顶（从里往上看）：椭球面 5 圈 × 28 格，每格一圈边框 + 往外凹进去的格心（两级退台、略深的大理石）+ 金色玫瑰花饰；顶上天窗一圈金边。返回穹顶最高点高度</summary>
         static float Dome(MB b, float R, float y0, float H, float Ro)
         {
             float thO = Mathf.Acos(Mathf.Clamp(Ro / R, 0f, 0.99f));
@@ -306,7 +306,7 @@ namespace Skywright
                     b.Quad(k00, k10, m10, m00, W(k00, k10), 1); b.Quad(k10, k11, m11, m10, W(k10, k11), 1);
                     b.Quad(k11, k01, m01, m11, W(k11, k01), 1); b.Quad(k01, k00, m00, m01, W(k01, k00), 1);
                     b.Quad(m00, m10, m11, m01, nIn, 3);
-                    b.Rosette(Sh(mid, d2), nIn, cell * 0.16f, cell * 0.06f, 1);
+                    b.Rosette(Sh(mid, d2), nIn, cell * 0.18f, cell * 0.06f, 1);
                 }
             }
             // 天窗：一圈金边
@@ -393,24 +393,33 @@ namespace Skywright
                     }
                 }
             }
-            /// <summary>金花：8 瓣浅浮雕（中心鼓起 + 一圈花瓣尖），朝 nrm 方向凸出</summary>
-            public void Rosette(Vector3 c, Vector3 nrm, float r, float h, int sub)
+            /// <summary>古典玫瑰花饰（12-13 用户：蓝底金星和风格不搭 → 尖角星改成圆润花瓣）：外圈 8 片圆瓣（半径按 cos 起伏成扇贝边）
+            ///   → 内圈一层小瓣 → 中心圆凸，朝 nrm 方向浅浮雕凸出</summary>
+            static readonly Vector3[] RoseFine = { new(1.0f, 0.05f, 0.2f), new(0.78f, 0.45f, 0.16f), new(0.56f, 0.35f, 0.1f), new(0.42f, 0.7f, 0.08f), new(0.24f, 0.95f, 0f), new(0.0f, 1.0f, 0f) };
+            static readonly Vector3[] RoseLite = { new(1.0f, 0.05f, 0.22f), new(0.52f, 0.55f, 0.1f), new(0.0f, 1.0f, 0f) };
+            /// <param name="fine">近处（额枋底面）用完整 5 层 × 24 段；远处穹顶格心用 2 层 × 24 段（面数省 80%，远看一样）</param>
+            public void Rosette(Vector3 c, Vector3 nrm, float r, float h, int sub, bool fine = false)
             {
                 nrm.Normalize();
                 var t1 = Vector3.Cross(nrm, Mathf.Abs(nrm.y) > 0.9f ? Vector3.right : Vector3.up).normalized; var t2 = Vector3.Cross(nrm, t1);
-                const int seg = 12;
-                var top = c + nrm * h;
-                Vector3 Rim(int i) { float an = Mathf.PI * 2 * i / seg; float rr = (i % 2 == 0) ? r : r * 0.55f; return c + (t1 * Mathf.Cos(an) + t2 * Mathf.Sin(an)) * rr + nrm * (i % 2 == 0 ? h * 0.15f : h * 0.4f); }
-                Vector3 Mid(int i) { float an = Mathf.PI * 2 * i / seg; float rr = (i % 2 == 0) ? r * 0.5f : r * 0.3f; return c + (t1 * Mathf.Cos(an) + t2 * Mathf.Sin(an)) * rr + nrm * h * 0.75f; }
-                for (int i = 0; i < seg; i++)
+                int seg = fine ? 32 : 24; const int petals = 8;
+                // 剖面：(半径系数, 高度系数, 花瓣起伏幅度)，从外到里
+                var prof = fine ? RoseFine : RoseLite;
+                Vector3 Pt(int k, int i)
                 {
-                    int j = (i + 1) % seg;
-                    var a = Rim(i); var bq = Rim(j); var m1 = Mid(j); var m0 = Mid(i);
-                    var fn = Vector3.Cross(bq - a, m0 - a).normalized; if (Vector3.Dot(fn, nrm) < 0) fn = -fn;
-                    Quad(a, bq, m1, m0, (fn + nrm).normalized, sub);
-                    var fn2 = Vector3.Cross(m1 - m0, top - m0).normalized; if (Vector3.Dot(fn2, nrm) < 0) fn2 = -fn2;
-                    Quad(m0, m1, top, top, (fn2 + nrm).normalized, sub);
+                    float an = Mathf.PI * 2 * i / seg; var pr = prof[k];
+                    float wob = 1f - pr.z + pr.z * Mathf.Sqrt(Mathf.Abs(Mathf.Cos(an * petals * 0.5f)));   // 圆瓣：√|cos| 瓣身饱满、瓣间缺口窄（|cos| 太尖像星）
+                    return c + (t1 * Mathf.Cos(an) + t2 * Mathf.Sin(an)) * (r * pr.x * wob) + nrm * (h * pr.y);
                 }
+                for (int k = 0; k < prof.Length - 1; k++)
+                    for (int i = 0; i < seg; i++)
+                    {
+                        int j = (i + 1) % seg;
+                        Vector3 a = Pt(k, i), b = Pt(k, j), cc = Pt(k + 1, j), d = Pt(k + 1, i);
+                        var fn = Vector3.Cross(b - a, d - a); if (fn.sqrMagnitude < 1e-14f) fn = Vector3.Cross(cc - b, a - b);
+                        fn.Normalize(); if (Vector3.Dot(fn, nrm) < 0) fn = -fn;
+                        Quad(a, b, cc, d, (fn * 0.7f + nrm * 0.3f).normalized, sub);
+                    }
             }
             public void Add(Mesh m, Matrix4x4 M, int sub)
             {
