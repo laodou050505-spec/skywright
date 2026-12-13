@@ -224,10 +224,10 @@ namespace Skywright
         }
 
         /// <summary>善咒·冻结：最上面 n 块会动且已落定的块立刻并进塔身；返回冻结了几块</summary>
-        public int FreezeTop(int n)
+        public int FreezeTop(int n, Piece except = null)
         {
             var live = new List<Piece>();
-            foreach (var p in pieces) if (p && p.rb && p.state is PieceState.Placed or PieceState.Falling) live.Add(p);
+            foreach (var p in pieces) if (p && p != except && p.rb && p.state is PieceState.Placed or PieceState.Falling) live.Add(p);
             live.Sort((a, b) => b.WorldBounds().max.y.CompareTo(a.WorldBounds().max.y));
             int k = 0;
             foreach (var p in live) { if (k >= n) break; p.state = PieceState.Placed; FreezePiece(p); k++; }

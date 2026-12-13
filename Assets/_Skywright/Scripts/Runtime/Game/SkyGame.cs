@@ -425,7 +425,8 @@ namespace Skywright
 
         System.Collections.IEnumerator GuideCrown(Piece c)
         {
-            tower.FreezeTop(3);
+            // 12-13：原来 FreezeTop(3) 把正在下落的金柱头自己也算进“塔顶 3 块”→ 在松手处就地冻住、悬在半空，引导也断了（用户：柱头浮在建筑上面）
+            tower.FreezeTop(3, c);
             // 塔上最高的那块（不含金柱头自己）的顶面中心
             Piece topP = null; float ty = -9f;
             foreach (var q in tower.pieces) if (q && q != c && q.state is PieceState.Placed or PieceState.Frozen && q.WorldBounds().max.y > ty) { ty = q.WorldBounds().max.y; topP = q; }
@@ -435,9 +436,13 @@ namespace Skywright
             var rot = Quaternion.Euler(0, c.transform.eulerAngles.y, 0); rot = tower.Frame * Quaternion.Euler(0, Mathf.Round((Quaternion.Inverse(tower.Frame) * rot).eulerAngles.y / 90f) * 90f, 0);
             var half = rot * (c.def.size * (Grid.U * 0.5f));
             var want = new Vector3(tb.center.x, ty + 0.12f, tb.center.z) - half;
+            // 12-13 用户：“封顶的柱头没放在建筑上，浮在上面”——实测离下面那块 9.6 mm：往下探测时柱头自己的碰撞体就在路径上（在塔顶附近松手时），
+            //   落点被算高，落定后又立刻冻住 → 悬空。改：探测时关掉柱头自己的碰撞体；飞到位后交给物理落稳、再贴合检查，最后才冻住。
+            var own = c.GetComponentsInChildren<Collider>(); foreach (var oc in own) oc.enabled = false;
             Vector3 land;
-            if (ShapeQuery.Cast(c, want, rot, Vector3.down, 0.3f, Layers.PieceMask, out float dd)) land = want + Vector3.down * (dd - 0.002f);
-            else land = new Vector3(want.x, ty + 0.002f, want.z);
+            if (ShapeQuery.Cast(c, want, rot, Vector3.down, 0.3f, Layers.PieceMask, out float dd)) land = want + Vector3.down * (dd - 0.001f);
+            else land = new Vector3(want.x, ty + 0.001f, want.z);
+            foreach (var oc in own) if (oc) oc.enabled = true;
             c.rb.isKinematic = true; c.rb.linearVelocity = Vector3.zero; c.rb.angularVelocity = Vector3.zero;
             var p0 = c.transform.position; var r0 = c.transform.rotation;
             Sfx.Play("rune_ready", c.Center, 0.6f, 1.2f);
@@ -451,7 +456,20 @@ namespace Skywright
             }
             if (!c) yield break;
             c.transform.SetPositionAndRotation(land, rot); c.rb.position = land; c.rb.rotation = rot;
-            c.rb.isKinematic = false; c.state = PieceState.Placed;
+            c.rb.isKinematic = false; c.rb.linearVelocity = Vector3.down * 0.05f; c.state = PieceState.Placed;
+            // 交给物理真正落稳（最多 0.6 秒），再贴合检查：底下还有缝就直接贴下去，然后才冻住
+            for (float t = 0; t < 0.6f; t += Time.deltaTime)
+            {
+                yield return null;
+                if (!c || c.state != PieceState.Placed) yield break;
+                if (t > 0.15f && c.rb.linearVelocity.sqrMagnitude < 1e-5f) break;
+            }
+            if (!c || c.state != PieceState.Placed) yield break;
+            foreach (var oc in own) if (oc) oc.enabled = false;
+            // 从上方 3 cm 起扫（扫描不认起点就贴着的碰撞体：从当前位置扫会穿过正贴着的那块，找到更下面的面）
+            if (ShapeQuery.Cast(c, c.transform.position + Vector3.up * 0.03f, c.transform.rotation, Vector3.down, 0.06f, Layers.PieceMask, out float gap) && (gap -= 0.03f) > 0.0015f)
+            { var p2 = c.transform.position + Vector3.down * (gap - 0.0005f); c.transform.position = p2; c.rb.position = p2; Debug.Log($"[SW] 金柱头贴合：补落 {gap * 1000f:0.0} mm"); }
+            foreach (var oc in own) if (oc) oc.enabled = true;
             tower.FreezeTop(1);
             Sfx.Play("hit_gold", c.Center, 0.7f, 0.9f);
             Debug.Log("[SW] 金柱头落到塔顶");

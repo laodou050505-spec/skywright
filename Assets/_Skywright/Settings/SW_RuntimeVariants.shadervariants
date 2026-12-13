@@ -23,6 +23,8 @@ ShaderVariantCollection:
         passType: 13
       - keywords: _EMISSION
         passType: 13
+      - keywords: _EMISSION _METALLICSPECGLOSSMAP _NORMALMAP
+        passType: 13
       - keywords: _EMISSION _NORMALMAP
         passType: 13
       - keywords: _METALLICSPECGLOSSMAP _NORMALMAP

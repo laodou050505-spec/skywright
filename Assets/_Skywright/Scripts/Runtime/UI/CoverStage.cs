@@ -14,13 +14,13 @@ namespace Skywright
         SkyGame game; Quaternion F; Vector3 fwd, right, W; float holeR = 0.78f;
         Transform titan, holeRoot; Material skyMat, occMat; ParticleSystem smoke;
         HeavenLayers heaven; float heavenCheck;
-        /// <summary>天庭各层按玩家眼睛摆进洞口视线锥：第一次开洞时摆，之后玩家走开超过 0.7 m 再重摆</summary>
+        /// <summary>天庭按玩家眼睛摆进洞口视线锥：只在第一次开洞时摆一次，之后固定不动（12-13 用户：天庭要固定，别跟着视角动；原来走开 0.7 m 会重摆）</summary>
         void PlaceHeaven()
         {
             if (!heaven || !holeRoot || !holeRoot.gameObject.activeInHierarchy) return;
             var cam = Camera.main; if (!cam) return;
             var eye = cam.transform.position;
-            if (!heaven.Placed || Vector3.Distance(eye, heaven.PlacedEye) > 0.7f) heaven.Place(eye);
+            if (!heaven.Placed) heaven.Place(eye);
         }
         float shown, target;            // 0 = 沉在云下 / 洞合上，1 = 立起 / 洞开着
         float delay, dur = 2.6f;

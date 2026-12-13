@@ -1,12 +1,13 @@
-// 12-12 洞里的天庭（用户：天花板上的天庭不要像一张图，之前可能是离玩家太近）：
-//   原来洞里只有一张全景天空（远处画着神殿），封面和结局还是贴在 1.4 m 半球上的穹顶油画 → 一眼看出是贴图。
-//   改成真有纵深的几层东西，都放在天花板上面、只从洞口看得到（洞外由天花板遮挡体挡住）：
-//     最远：去掉神殿的全景天空（只剩天色和云海地平线）；
-//     3～7 m：几朵积云（正对视线的公告板），10～15 m：塔状积云围在视野边上，20～26 m：平铺的卷云层（从下往上看是一整片云底）；
-//     9 / 14 / 19 m：三座程序建模的浮空希腊神殿（倒锥形岩岛 + 三级台基 + 凹槽柱 + 额枋 + 山花），远的更淡（空气透视），缓缓上下浮动；
-//     太阳（星夜是月亮）+ 几道斜射进洞口的光柱 + 半空飘的金色微粒。
-//   头一动，近处的云和远处的神殿相对移动（真视差），双眼看到的也不一样（真立体）。
-//   所有东西都按“眼睛 → 洞口”的视线锥摆放：离得越远摆得越开，保证从站位抬头时都在洞口里。
+// 12-12 洞里的天庭（用户：天花板上的天庭不要像一张图）：天花板上面摆真有纵深的东西，只从洞口看得到（洞外由天花板遮挡体挡住）。
+// 12-13 用户：贴图云很怪，要么去掉、要么羽化到一眼看不出贴图；柱子和建筑再大一点、固定不动（别跟着视角动）；建筑质感和细节要好，不能廉价。
+//   → 去掉三层公告板云、斜插进房间的光柱、岩岛上的两座小神殿（岩岛是平直着色的低模，仰视像黑石块）。
+//   → 改成一座完整的天上建筑，沿“眼睛 → 洞口”的视线摆一次、之后世界坐标固定（不转、不浮、不重摆）：
+//       下层：一圈 12 根爱奥尼克大柱廊（离洞口约 5 m，柱子正好框住洞口边缘）；
+//       上层：一圈 16 根更高的柱廊，额枋上起鼓座，扣一座藻井穹顶，正中圆形天窗，太阳在天窗外。
+//   细节：柱础按阿提卡式车削（方板 + 下圆环 + 凹线 + 上圆环）；柱身 12 道凹槽；柱头用游戏里的精模爱奥尼克柱头；
+//         额枋三层退台 + 金珠线，檐壁，内侧一圈齿饰，檐口；额枋底面每个柱间一朵金花；
+//         穹顶 5 圈 × 28 格真凹进去的藻井（两级退台），格心青金石色、嵌金花，天窗一圈金边。
+//   材质：大理石带法线贴图；仰视看到的多是背光面，用“带纹理的自发光”补亮（自发光贴图 = 大理石本身），不是一片平涂色。
 using UnityEngine;
 using System.Collections.Generic;
 
@@ -15,16 +16,16 @@ namespace Skywright
     public class HeavenLayers : MonoBehaviour
     {
         PropArt A => PropArt.I;
-        ParticleSystem near, deck, high, motes;
-        Material nearMat, deckMat, highMat, sunMat, rayMat, moteMat, rockMat, marbleMat, goldMat;
-        Transform sun; readonly List<Transform> rays = new();
-        readonly List<(Transform t, Vector3 p0, float ph, float amp)> floaters = new();
+        ParticleSystem motes;
+        Material sunMat, moteMat, marbleMat, goldMat, capMat, panelMat;
+        Transform sun;
         readonly List<(Renderer r, float dist)> hazed = new();
         Vector3 C; float holeR; int seed;
         public bool Placed { get; private set; }
         public Vector3 PlacedEye { get; private set; }
         int chapter = -1;
         MaterialPropertyBlock mpb;
+        static readonly Color MarbleC = new(0.94f, 0.91f, 0.86f), PanelC = new(0.20f, 0.31f, 0.66f);
 
         /// <summary>holeCenter = 洞心（天花板平面上），holeR = 洞口半径</summary>
         public static HeavenLayers Build(Transform parent, string name, Vector3 holeCenter, float holeR, int seed = 1)
@@ -34,7 +35,7 @@ namespace Skywright
             return h;
         }
 
-        /// <summary>按眼睛位置把各层摆进“眼睛 → 洞口”的视线锥里（开洞时调用；换站位后可再调）</summary>
+        /// <summary>按眼睛位置沿“眼睛 → 洞口”的视线摆一次；之后固定在世界里不动（只在开洞时调用）</summary>
         public void Place(Vector3 eye)
         {
             if (!A) return;
@@ -45,96 +46,44 @@ namespace Skywright
             if (a.y < 0.75f) a = Vector3.Slerp(a, Vector3.up, 0.35f).normalized;
             float dist = Vector3.Distance(eye, C);
             // 视线锥半角：洞口张角再放宽 25%（头会动）
-            float tanV = Mathf.Min(0.75f, holeR / Mathf.Max(0.4f, dist) * 1.25f);
+            float tanV = Mathf.Clamp(holeR / Mathf.Max(0.4f, dist) * 1.25f, 0.3f, 0.75f);
             var right = Vector3.Cross(Vector3.up, a); if (right.sqrMagnitude < 1e-4f) right = Vector3.right; right.Normalize();
             var fwd2 = Vector3.Cross(a, right).normalized;
-            Vector3 P(float t, float u, float v) => eye + a * t + (right * u + fwd2 * v) * (t * tanV);
+            Vector3 P(float t) => eye + a * t;
             float ceilY = C.y;
-            Vector3 Clamp(Vector3 p) { if (p.y < ceilY + 1.2f) p.y = ceilY + 1.2f; return p; }
 
-            // ── 云：三套粒子（积云 / 塔状积云 / 卷云），手动发射、寿命无限、绕洞口轴极慢地转 ──
-            nearMat = A.Glow(A.cloudAtlas, Color.white, 0.05f); nearMat.SetFloat("_Desat", 0.35f); nearMat.SetFloat("_Fade", 1.5f);
-            deckMat = A.Glow(A.cloudAtlas, Color.white, 0.05f); deckMat.SetFloat("_Desat", 0.2f);
-            highMat = A.Glow(A.cloudAtlas, Color.white, 0.1f); highMat.SetFloat("_Desat", 0.4f);
-            near = Clouds("HeavenNear", nearMat, Scenery.CumulusA, Scenery.CumulusA + 3, ParticleSystemRenderMode.Billboard, eye + a * 5f, a);
-            deck = Clouds("HeavenDeck", deckMat, Scenery.Towering, Scenery.Towering + 3, ParticleSystemRenderMode.Billboard, eye + a * 12f, a);
-            high = Clouds("HeavenHigh", highMat, Scenery.Wispy, Scenery.Wispy + 3, ParticleSystemRenderMode.HorizontalBillboard, eye + a * 23f, a);
-            int lowTier = HeadsetPerf.Tier > 0 ? 1 : 0;
-            for (int i = 0; i < 7 - lowTier * 2; i++)
-            {
-                float t = Mathf.Lerp(3.2f, 7f, R01()), ang = R01() * Mathf.PI * 2, rr = Mathf.Sqrt(R01()) * 1.05f;
-                Emit(near, Clamp(P(t, Mathf.Cos(ang) * rr, Mathf.Sin(ang) * rr)), t * tanV * Mathf.Lerp(0.8f, 1.25f, R01()), R01());
-            }
-            for (int i = 0; i < 8 - lowTier * 3; i++)
-            {
-                // 塔状积云围在视野四周（中间留给神殿和天光）
-                float t = Mathf.Lerp(10f, 15f, R01()), ang = (i + R01() * 0.6f) / 8f * Mathf.PI * 2, rr = Mathf.Lerp(0.75f, 1.2f, R01());
-                Emit(deck, Clamp(P(t, Mathf.Cos(ang) * rr, Mathf.Sin(ang) * rr)), t * tanV * Mathf.Lerp(1.0f, 1.5f, R01()), R01());
-            }
-            for (int i = 0; i < 6 - lowTier * 2; i++)
-            {
-                float t = Mathf.Lerp(20f, 26f, R01()), ang = R01() * Mathf.PI * 2, rr = Mathf.Sqrt(R01()) * 1.1f;
-                Emit(high, P(t, Mathf.Cos(ang) * rr, Mathf.Sin(ang) * rr), t * tanV * Mathf.Lerp(1.3f, 1.9f, R01()), R01());
-            }
+            Materials();
 
-            // ── 浮空神殿 ──
-            marbleMat = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "SW_HeavenMarble" };
-            marbleMat.SetColor("_BaseColor", new Color(0.93f, 0.9f, 0.84f)); marbleMat.SetFloat("_Smoothness", 0.35f);
-            if (A.marbleTile) { marbleMat.SetTexture("_BaseMap", A.marbleTile); marbleMat.mainTextureScale = new Vector2(0.5f, 0.5f); }
-            marbleMat.EnableKeyword("_EMISSION"); marbleMat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
-            rockMat = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "SW_HeavenRock" };
-            rockMat.SetColor("_BaseColor", new Color(0.6f, 0.55f, 0.5f)); rockMat.SetFloat("_Smoothness", 0.08f);
-            rockMat.EnableKeyword("_EMISSION"); rockMat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
-            goldMat = Scenery.I ? Scenery.I.gold : marbleMat;
-            // 从洞口往上看是“仰视”（视线锥很陡），神殿永远只看得到岩岛底 → 改成巴洛克穹顶画“仰角透视”的做法：
-            //   沿视线锥套两圈环形柱廊（4 m、12 m 高处），从下往上看柱子向天顶汇聚、框住天空；两圈之间有真视差
-            float[] ringT = { 4.2f, 12f }; int[] ringN = { 16, 24 };
-            for (int i = 0; i < 2; i++)
+            // ── 下层柱廊：12 根，柱子落在视线锥边上（从洞口看是一圈框住天空的大柱子）──
             {
-                float t = ringT[i], rr = t * tanV * (i == 0 ? 0.92f : 0.85f);
-                var tr = Tholos(i, rr, ringN[i], rnd);
-                var q = P(t, 0, 0); tr.position = new Vector3(q.x, Mathf.Max(q.y, ceilY + 1.5f), q.z);
-                tr.rotation = Quaternion.Euler(0, R01() * 360f, 0);
-                floaters.Add((tr, tr.position, R01() * 10f, 0.03f + 0.02f * i));
+                float t = 5.2f, rr = Mathf.Max(1.6f, t * tanV), cr = rr * 0.072f;
+                var tr = Colonnade("HeavenColonnadeLow", rr, 12, cr, 15.5f, false, out _);
+                var q = P(t); tr.position = new Vector3(q.x, Mathf.Max(q.y, ceilY + 1.4f + cr * 0.9f), q.z);
+                tr.rotation = Quaternion.Euler(0, R01() * 30f, 0);
                 foreach (var r in tr.GetComponentsInChildren<Renderer>()) hazed.Add((r, t));
             }
-            // 远处两座小神殿（视线锥边上、20 m 开外，淡成天色里的剪影）
-            float[] ts = { 19f, 23f }; float[] angs = { 0.9f, 3.6f };
-            for (int i = 0; i < 2; i++)
+            // ── 上层：16 根更高的柱廊 + 鼓座 + 藻井穹顶 + 天窗 ──
+            float domeTop;
             {
-                float t = ts[i], ang = angs[i] + (R01() - 0.5f) * 0.6f, rr = Mathf.Lerp(0.55f, 0.75f, R01());
-                var pos = Clamp(P(t, Mathf.Cos(ang) * rr, Mathf.Sin(ang) * rr));
-                float width = t * tanV * Mathf.Lerp(0.3f, 0.38f, R01());
-                var tr = Temple(i, width, rnd);
-                tr.position = pos;
-                var toEye = eye - pos; toEye.y = 0;
-                tr.rotation = Quaternion.LookRotation(toEye.sqrMagnitude > 1e-4f ? -toEye.normalized : Vector3.forward, Vector3.up) * Quaternion.Euler(0, Mathf.Lerp(-40f, 40f, R01()), 0);
-                floaters.Add((tr, pos, R01() * 10f, width * 0.04f));
-                foreach (var r in tr.GetComponentsInChildren<Renderer>()) hazed.Add((r, t + 6f));
+                float t = 10.8f, rr = Mathf.Max(3f, t * tanV * 0.95f), cr = rr * 0.06f;
+                var tr = Colonnade("HeavenRotunda", rr, 16, cr, 16.5f, true, out float h);
+                var q = P(t); tr.position = new Vector3(q.x, Mathf.Max(q.y, ceilY + 4.5f), q.z);
+                tr.rotation = Quaternion.Euler(0, R01() * 30f, 0);
+                foreach (var r in tr.GetComponentsInChildren<Renderer>()) hazed.Add((r, t + 2f));
+                domeTop = Vector3.Distance(eye, tr.position) + h;
             }
 
-            // ── 太阳 / 月亮 + 斜射进洞口的光柱 ──
-            var sunDir = (a + right * 0.32f + fwd2 * 0.18f).normalized;
+            // ── 太阳 / 月亮：在穹顶天窗外，沿视线方向 ──
+            var sunDir = (a + right * 0.04f + fwd2 * 0.03f).normalized;
             sunMat = A.Glow(A.spark ? A.spark : A.mist, Color.white, 1f);
             var sq = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(sq.GetComponent<Collider>()); sq.name = "HeavenSun";
-            sun = sq.transform; sun.SetParent(transform, false); sun.position = eye + sunDir * 27f; sun.localScale = Vector3.one * 27f * tanV * 0.9f;
+            sun = sq.transform; sun.SetParent(transform, false); float sd = Mathf.Max(30f, domeTop + 12f);
+            sun.position = eye + sunDir * sd; sun.localScale = Vector3.one * sd * tanV * 0.42f; lastSunK = 1f;
             var sr = sq.GetComponent<MeshRenderer>(); sr.sharedMaterial = sunMat; sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             sq.AddComponent<FaceCamera>();
-            rayMat = A.Glow(A.beam, Color.white, 1f); rayMat.SetFloat("_Facing", 2f);
-            for (int i = 0; i < 5; i++)
-            {
-                var from = eye + sunDir * 26f + (right * (R01() - 0.5f) + fwd2 * (R01() - 0.5f)) * 3f;
-                float ang = R01() * Mathf.PI * 2, rr = Mathf.Sqrt(R01()) * 0.7f;
-                var to = Clamp(P(Mathf.Lerp(2.5f, 4f, R01()), Mathf.Cos(ang) * rr, Mathf.Sin(ang) * rr));
-                var rg = new GameObject("HeavenRay" + i); rg.transform.SetParent(transform, false);
-                float L = Vector3.Distance(from, to);
-                rg.AddComponent<MeshFilter>().sharedMesh = Cone(0.25f + R01() * 0.3f, 0.6f + R01() * 0.6f, L, 24);
-                var rr2 = rg.AddComponent<MeshRenderer>(); rr2.sharedMaterial = rayMat; rr2.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                rg.transform.position = from; rg.transform.rotation = Quaternion.FromToRotation(Vector3.down, (to - from).normalized);
-                rays.Add(rg.transform);
-            }
 
-            // ── 金色微粒：洞口上方 2～8 m 的空中慢慢飘 ──
+            // ── 金色微粒：洞口上方 2～8 m 的空中慢慢飘（柱廊里的光尘）──
+            int lowTier = HeadsetPerf.Tier > 0 ? 1 : 0;
             moteMat = A.Glow(A.spark, Color.white, 1f);
             motes = Scenery.MakeParticles("HeavenMotes", transform, moteMat, 120);
             motes.transform.position = eye + a * 5.5f; motes.transform.rotation = Quaternion.LookRotation(a);
@@ -149,30 +98,36 @@ namespace Skywright
             int ch = chapter; chapter = -1; SetChapter(Mathf.Max(0, ch));
         }
 
+        void Materials()
+        {
+            if (marbleMat) return;
+            var lit = Shader.Find("Universal Render Pipeline/Lit");
+            marbleMat = new Material(lit) { name = "SW_HeavenMarble" };
+            marbleMat.SetColor("_BaseColor", MarbleC); marbleMat.SetFloat("_Smoothness", 0.42f);
+            if (A.marbleTile)
+            {
+                marbleMat.SetTexture("_BaseMap", A.marbleTile); marbleMat.mainTextureScale = new Vector2(0.35f, 0.35f);
+                marbleMat.SetTexture("_EmissionMap", A.marbleTile);
+                if (A.marbleTileN) { marbleMat.SetTexture("_BumpMap", A.marbleTileN); marbleMat.SetFloat("_BumpScale", 0.6f); marbleMat.EnableKeyword("_NORMALMAP"); }
+            }
+            marbleMat.EnableKeyword("_EMISSION"); marbleMat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            panelMat = new Material(marbleMat) { name = "SW_HeavenCoffer" };
+            panelMat.SetColor("_BaseColor", PanelC); panelMat.SetFloat("_Smoothness", 0.25f);
+            goldMat = Scenery.I && Scenery.I.gold ? Scenery.I.gold : UIKit.Gold;
+            var art = PieceArt.I;
+            if (art && art.Has(Shape.Capital))
+            {
+                capMat = new Material(art.materials[(int)Shape.Capital]) { name = "SW_HeavenCapital" };
+                var bt = capMat.GetTexture("_BaseMap"); if (bt) capMat.SetTexture("_EmissionMap", bt);
+                capMat.EnableKeyword("_EMISSION"); capMat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+            else capMat = marbleMat;
+        }
+
         void Clear()
         {
             for (int i = transform.childCount - 1; i >= 0; i--) Destroy(transform.GetChild(i).gameObject);
-            floaters.Clear(); hazed.Clear(); rays.Clear(); Placed = false;
-        }
-
-        ParticleSystem Clouds(string n, Material m, int from, int to, ParticleSystemRenderMode mode, Vector3 center, Vector3 axis)
-        {
-            var ps = Scenery.MakeParticles(n, transform, m, 16);
-            Scenery.CloudSheet(ps, 4, from, to);
-            ps.transform.position = center; ps.transform.rotation = Quaternion.FromToRotation(Vector3.up, axis);
-            var main = ps.main; main.simulationSpace = ParticleSystemSimulationSpace.World; main.startLifetime = 1e6f; main.startSpeed = 0f;
-            var e = ps.emission; e.rateOverTime = 0;
-            var sh = ps.shape; sh.enabled = false;
-            var v = ps.velocityOverLifetime; v.enabled = true; v.space = ParticleSystemSimulationSpace.Local; v.orbitalY = 0.006f;
-            var r = ps.GetComponent<ParticleSystemRenderer>(); r.renderMode = mode; r.sortMode = ParticleSystemSortMode.Distance;
-            ps.Play();
-            return ps;
-        }
-
-        static void Emit(ParticleSystem ps, Vector3 pos, float size, float r01)
-        {
-            var ep = new ParticleSystem.EmitParams { position = pos, velocity = Vector3.zero, startSize = size, startLifetime = 1e6f, rotation = (r01 - 0.5f) * 20f, startColor = Color.white, applyShapeToPosition = false };
-            ps.Emit(ep, 1);
+            hazed.Clear(); Placed = false;
         }
 
         /// <summary>0 晨光 / 1 黄昏 / 2 星夜 / 3 结局金色天光</summary>
@@ -181,232 +136,295 @@ namespace Skywright
             if (ch == chapter && Placed) return;
             chapter = ch;
             if (!Placed) return;
-            Color cl, haze, sunC, ray, mote; float sunK;
+            Color haze, sunC, mote; float sunK, emK;
             switch (ch)
             {
-                case 1: cl = new Color(1.0f, 0.82f, 0.74f); haze = new Color(0.92f, 0.55f, 0.48f); sunC = new Color(2.4f, 1.1f, 0.6f); ray = new Color(1.3f, 0.7f, 0.5f); mote = new Color(2.2f, 1.2f, 0.6f); sunK = 1f; break;
-                case 2: cl = new Color(0.62f, 0.68f, 0.88f); haze = new Color(0.32f, 0.38f, 0.62f); sunC = new Color(1.3f, 1.4f, 1.7f); ray = new Color(0.6f, 0.7f, 1.1f); mote = new Color(1.3f, 1.5f, 2.2f); sunK = 0.55f; break;
-                case 3: cl = new Color(1.08f, 0.95f, 0.76f); haze = new Color(1.0f, 0.78f, 0.48f); sunC = new Color(3.0f, 2.2f, 1.1f); ray = new Color(1.6f, 1.2f, 0.65f); mote = new Color(2.6f, 1.8f, 0.8f); sunK = 1.25f; break;
-                default: cl = new Color(1.02f, 0.98f, 0.93f); haze = new Color(0.98f, 0.84f, 0.66f); sunC = new Color(2.6f, 1.9f, 1.05f); ray = new Color(1.4f, 1.1f, 0.7f); mote = new Color(2.4f, 1.7f, 0.8f); sunK = 1f; break;
+                case 1: haze = new Color(0.92f, 0.55f, 0.48f); sunC = new Color(2.4f, 1.1f, 0.6f); mote = new Color(2.2f, 1.2f, 0.6f); sunK = 1f; emK = 0.9f; break;
+                case 2: haze = new Color(0.32f, 0.38f, 0.62f); sunC = new Color(1.3f, 1.4f, 1.7f); mote = new Color(1.3f, 1.5f, 2.2f); sunK = 0.6f; emK = 0.5f; break;
+                case 3: haze = new Color(1.0f, 0.78f, 0.48f); sunC = new Color(3.0f, 2.2f, 1.1f); mote = new Color(2.6f, 1.8f, 0.8f); sunK = 1.25f; emK = 1.05f; break;
+                default: haze = new Color(0.98f, 0.84f, 0.66f); sunC = new Color(2.6f, 1.9f, 1.05f); mote = new Color(2.4f, 1.7f, 0.8f); sunK = 1f; emK = 1f; break;
             }
-            nearMat.SetColor("_Color", new Color(cl.r, cl.g, cl.b, 0.92f));
-            deckMat.SetColor("_Color", new Color(cl.r * 0.95f, cl.g * 0.94f, cl.b * 0.95f, 0.85f));
-            highMat.SetColor("_Color", new Color(Mathf.Lerp(cl.r, haze.r, 0.4f), Mathf.Lerp(cl.g, haze.g, 0.4f), Mathf.Lerp(cl.b, haze.b, 0.4f), 0.6f));
             sunMat.SetColor("_Color", new Color(sunC.r, sunC.g, sunC.b, 1f) * 0.9f);
-            if (sun) sun.localScale = Vector3.one * Mathf.Abs(sun.localScale.x) / Mathf.Max(0.01f, lastSunK) * sunK; lastSunK = sunK;
-            rayMat.SetColor("_Color", new Color(ray.r, ray.g, ray.b, ch == 2 ? 0.05f : 0.08f));
+            if (sun) sun.localScale = sun.localScale / Mathf.Max(0.01f, lastSunK) * sunK;
+            lastSunK = sunK;
             moteMat.SetColor("_Color", new Color(mote.r, mote.g, mote.b, 1f));
-            // 空气透视：越远越淡、越偏天色（自发光抬亮，不靠场景灯）
+            // 空气透视：越远越偏天色；仰视看到的多是背光面 → 带大理石纹理的自发光补亮（不是平涂）。金色件不动（保持金属感）
             mpb ??= new MaterialPropertyBlock();
             foreach (var (r, d) in hazed)
             {
                 if (!r) continue;
-                float k = Mathf.Clamp01(0.12f + d / 26f * 0.75f);
-                bool rock = r.sharedMaterial == rockMat;
-                var bc = rock ? new Color(0.6f, 0.55f, 0.5f) : new Color(0.93f, 0.9f, 0.84f);
-                if (r.sharedMaterial == goldMat) continue;
-                r.GetPropertyBlock(mpb);
-                mpb.SetColor("_BaseColor", Color.Lerp(bc, haze, k * 0.55f));
-                // 仰视看到的多是背光的底面：用天色自发光补亮（近处 0.35、远处 0.75），不然一块块发黑
-                mpb.SetColor("_EmissionColor", Color.Lerp(bc, haze, 0.5f) * (0.35f + 0.45f * k) * (ch == 2 ? 0.55f : 1f));
-                r.SetPropertyBlock(mpb);
+                float k = Mathf.Clamp01(0.1f + d / 16f * 0.5f);
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    if (m == goldMat || !m) continue;
+                    mpb.Clear();
+                    if (m == marbleMat)
+                    {
+                        mpb.SetColor("_BaseColor", Color.Lerp(MarbleC, haze, k * 0.4f));
+                        mpb.SetColor("_EmissionColor", Color.Lerp(MarbleC, haze, 0.35f + k * 0.3f) * (0.22f + 0.28f * k) * emK);
+                    }
+                    else if (m == panelMat)
+                    {
+                        // 藻井格心：青金石蓝，补光也用蓝（混进暖色天光会发灰成炭色，12-13 截图自查）
+                        mpb.SetColor("_BaseColor", Color.Lerp(PanelC, haze, k * 0.15f));
+                        mpb.SetColor("_EmissionColor", PanelC * (0.5f + 0.2f * k) * Mathf.Lerp(1f, emK, 0.5f));
+                    }
+                    else mpb.SetColor("_EmissionColor", Color.Lerp(Color.white, haze, 0.4f) * (0.2f + 0.25f * k) * emK);
+                    r.SetPropertyBlock(mpb, i);
+                }
             }
         }
         float lastSunK = 1f;
 
-        void Update()
+        // ───────── 程序建模：环形柱廊（可带鼓座 + 藻井穹顶）─────────
+        /// <summary>rr = 柱中心圆半径，n = 柱数，cr = 柱身半径，shaftK = 柱身高 / cr；dome = 额枋上加鼓座和穹顶。height = 底到最高点</summary>
+        Transform Colonnade(string name, float rr, int n, float cr, float shaftK, bool dome, out float height)
         {
-            if (!Placed) return;
-            float t = Time.time;
-            foreach (var (tr, p0, ph, amp) in floaters)
-                if (tr) { tr.position = p0 + Vector3.up * amp * Mathf.Sin(t * 0.6f + ph); tr.Rotate(0, 0.5f * Time.deltaTime, 0, Space.World); }
-        }
-
-        // ───────── 程序建模：神殿 ─────────
-        Transform Temple(int idx, float W, System.Random rnd)
-        {
-            var root = new GameObject("HeavenTemple" + idx).transform; root.SetParent(transform, false);
-            float s = W / 3.2f;
-            // 岩岛（神殿底下的倒锥形岩块）
-            var isl = new GameObject("island"); isl.transform.SetParent(root, false); isl.transform.localPosition = Vector3.down * 0.02f * s;
-            isl.AddComponent<MeshFilter>().sharedMesh = Island(W * 0.82f, rnd);
-            isl.AddComponent<MeshRenderer>().sharedMaterial = rockMat;
+            var root = new GameObject(name).transform; root.SetParent(transform, false);
             var b = new MB();
-            float D = 2.2f * s, colH = 1.55f * s, colR = 0.1f * s, step = 0.11f * s;
-            // 三级台基
-            for (int k = 0; k < 3; k++) b.Box(new Vector3(0, step * (k + 0.5f), 0), new Vector3(W - 0.18f * s * k, step, D - 0.18f * s * k), 0);
-            float baseY = step * 3, ww = W - 0.54f * s - 0.3f * s, dd = D - 0.54f * s - 0.3f * s;
-            // 柱子：正面 6 根、侧面 4 根（四角共用）
-            var cols = new List<Vector3>();
-            for (int i = 0; i < 6; i++) { float x = Mathf.Lerp(-ww / 2, ww / 2, i / 5f); cols.Add(new Vector3(x, 0, -dd / 2)); cols.Add(new Vector3(x, 0, dd / 2)); }
-            for (int i = 1; i < 3; i++) { float z = Mathf.Lerp(-dd / 2, dd / 2, i / 3f); cols.Add(new Vector3(-ww / 2, 0, z)); cols.Add(new Vector3(ww / 2, 0, z)); }
-            var colMesh = SkyBreak.ColumnMesh(colR, colH, 0, 12, colR * 0.12f, 0f, false);
-            foreach (var c in cols)
-            {
-                b.Add(colMesh, new Vector3(c.x, baseY, c.z), 0);
-                b.Box(new Vector3(c.x, baseY + colH + 0.03f * s, c.z), new Vector3(colR * 2.8f, 0.06f * s, colR * 2.8f), 0);   // 柱头方板
-                b.Box(new Vector3(c.x, baseY + 0.03f * s, c.z), new Vector3(colR * 2.5f, 0.06f * s, colR * 2.5f), 0);           // 柱础
-            }
-            // 内殿墙
-            b.Box(new Vector3(0, baseY + colH * 0.5f, 0), new Vector3(ww * 0.62f, colH, dd * 0.5f), 0);
-            // 额枋（下沿一道金线）+ 檐口
-            float eY = baseY + colH + 0.06f * s;
-            b.Box(new Vector3(0, eY + 0.012f * s, 0), new Vector3(ww + colR * 3.2f, 0.024f * s, dd + colR * 3.2f), 1);
-            b.Box(new Vector3(0, eY + 0.15f * s, 0), new Vector3(ww + colR * 3f, 0.25f * s, dd + colR * 3f), 0);
-            b.Box(new Vector3(0, eY + 0.30f * s, 0), new Vector3(ww + colR * 4f, 0.06f * s, dd + colR * 4f), 0);
-            // 山花 + 屋面（两坡）
-            float rw = (ww + colR * 4f) / 2, rd = (dd + colR * 4f) / 2, rY = eY + 0.33f * s, rh = rw * Mathf.Tan(14f * Mathf.Deg2Rad);
-            b.Gable(rw, rd, rY, rh, 0);
-            // 屋脊两端的金色角饰
-            b.Box(new Vector3(0, rY + rh + 0.05f * s, -rd), new Vector3(0.12f * s, 0.12f * s, 0.04f * s), 1);
-            b.Box(new Vector3(0, rY + rh + 0.05f * s, rd), new Vector3(0.12f * s, 0.12f * s, 0.04f * s), 1);
-            var tg = new GameObject("temple"); tg.transform.SetParent(root, false);
-            tg.AddComponent<MeshFilter>().sharedMesh = b.Build("SW_HeavenTemple");
-            var mr = tg.AddComponent<MeshRenderer>(); mr.sharedMaterials = new[] { marbleMat, goldMat }; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            isl.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            return root;
-        }
-
-        /// <summary>环形柱廊（圆亭）：台基环 + N 根凹槽柱 + 额枋环（下沿金线）+ 檐口环。从下往上看：柱子向天顶汇聚，环底是一圈藻井样的平顶</summary>
-        Transform Tholos(int idx, float rr, int n, System.Random rnd)
-        {
-            var root = new GameObject("HeavenTholos" + idx).transform; root.SetParent(transform, false);
-            var b = new MB();
-            float s = rr / 2.2f, colR = 0.085f * s, colH = 2.6f * s, w = 0.36f * s;
-            b.Ring(rr - w * 0.6f, rr + w * 0.5f, -0.16f * s, 0f, 72, 0);
-            b.Ring(rr - w * 0.5f - 0.02f * s, rr + w * 0.4f, -0.2f * s, -0.16f * s, 72, 1);
-            var colMesh = SkyBreak.ColumnMesh(colR, colH, 0, 12, colR * 0.12f, 0f, false);
+            float c = cr;
+            // 台基：三级退台（仰视看到的是最下一级的底面，下沿一道金线）
+            b.Ring(rr - 1.75f * c, rr + 1.75f * c, -0.3f * c, 0f, 64, 0);
+            b.Ring(rr - 2.0f * c, rr + 2.0f * c, -0.6f * c, -0.3f * c, 64, 0);
+            b.Ring(rr - 2.25f * c, rr + 2.25f * c, -0.9f * c, -0.6f * c, 64, 0);
+            b.Ring(rr - 2.3f * c, rr - 2.15f * c, -0.96f * c, -0.88f * c, 64, 1);
+            // 柱础（阿提卡式）：方板 + 下圆环 + 凹线 + 上圆环，单位 = 柱身半径
+            var baseProf = new List<Vector2> { new(1.22f, 0.28f) };
+            for (int i = 1; i <= 6; i++) { float an = -90f + 180f * i / 6f; baseProf.Add(new Vector2(1.22f + 0.18f * Mathf.Cos(an * Mathf.Deg2Rad), 0.46f + 0.18f * Mathf.Sin(an * Mathf.Deg2Rad))); }
+            baseProf.AddRange(new Vector2[] { new(1.12f, 0.64f), new(1.04f, 0.68f), new(1.0f, 0.75f), new(1.04f, 0.82f), new(1.1f, 0.86f), new(1.06f, 0.86f) });
+            for (int i = 1; i <= 5; i++) { float an = -90f + 180f * i / 5f; baseProf.Add(new Vector2(1.06f + 0.11f * Mathf.Cos(an * Mathf.Deg2Rad), 0.97f + 0.11f * Mathf.Sin(an * Mathf.Deg2Rad))); }
+            baseProf.Add(new Vector2(1.0f, 1.08f)); baseProf.Add(new Vector2(1.0f, 1.1f));
+            for (int i = 0; i < baseProf.Count; i++) baseProf[i] *= c;
+            float shaftY0 = 1.1f * c, shaftY1 = shaftY0 + shaftK * c;
+            var shaft = SkyBreak.ColumnMesh(c, shaftY1, shaftY0, 12, c * 0.08f, 0f, false);
+            var neck = new List<Vector2> { new(1.0f * c, shaftY1 - 0.16f * c), new(1.08f * c, shaftY1 - 0.1f * c), new(1.08f * c, shaftY1 - 0.06f * c), new(1.0f * c, shaftY1) };
+            var art = PieceArt.I; bool hasCap = art && art.Has(Shape.Capital);
+            Mesh capMesh = hasCap ? art.meshes[(int)Shape.Capital] : null;
+            float capW = 3.0f * c, capS = capW / 0.1f, capH = 0.05f * capS;
             for (int i = 0; i < n; i++)
             {
-                float a = Mathf.PI * 2 * i / n; var c = new Vector3(Mathf.Cos(a) * rr, 0, Mathf.Sin(a) * rr);
-                b.Add(colMesh, c, 0);
-                b.Box(c + Vector3.up * (colH + 0.035f * s), new Vector3(colR * 2.8f, 0.07f * s, colR * 2.8f), 0);
-                b.Box(c + Vector3.up * 0.035f * s, new Vector3(colR * 2.5f, 0.07f * s, colR * 2.5f), 0);
+                float an = Mathf.PI * 2 * (i + 0.5f) / n; var dir = new Vector3(Mathf.Cos(an), 0, Mathf.Sin(an)); var p = dir * rr;
+                b.Box(p + Vector3.up * 0.14f * c, new Vector3(2.7f * c, 0.28f * c, 2.7f * c), 0, Quaternion.LookRotation(dir));
+                b.Lathe(baseProf, p, 16, 0);
+                b.Add(shaft, Matrix4x4.Translate(p), 0);
+                b.Lathe(neck, p, 16, 0);
+                if (hasCap)
+                {
+                    var rot = Quaternion.LookRotation(dir);   // 柱头的涡卷朝里 / 朝外（正面对着圆心，仰视看得到）
+                    b.Add(capMesh, Matrix4x4.TRS(p + Vector3.up * shaftY1 - rot * new Vector3(0.05f, 0, 0.05f) * capS, rot, Vector3.one * capS), 2);
+                }
+                else b.Box(p + Vector3.up * (shaftY1 + 0.75f * c), new Vector3(capW, 1.5f * c, capW), 0, Quaternion.LookRotation(dir));
             }
-            float eY = colH + 0.07f * s;
-            b.Ring(rr - w * 0.45f, rr + w * 0.45f, eY, eY + 0.03f * s, 72, 1);
-            b.Ring(rr - w * 0.45f, rr + w * 0.45f, eY + 0.03f * s, eY + 0.32f * s, 72, 0);
-            b.Ring(rr - w * 0.65f, rr + w * 0.6f, eY + 0.32f * s, eY + 0.4f * s, 72, 0);
-            var g = new GameObject("tholos"); g.transform.SetParent(root, false);
-            g.AddComponent<MeshFilter>().sharedMesh = b.Build("SW_HeavenTholos");
-            var mr = g.AddComponent<MeshRenderer>(); mr.sharedMaterials = new[] { marbleMat, goldMat }; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // 额枋：三层退台（越往上越宽）+ 金珠线；檐壁；内侧齿饰；檐口
+            float y = shaftY1 + capH;
+            float[] fw = { 1.25f, 1.31f, 1.37f };
+            for (int k = 0; k < 3; k++) { b.Ring(rr - fw[k] * c, rr + fw[k] * c, y, y + 0.34f * c, 64, 0); y += 0.34f * c; }
+            b.Ring(rr - 1.42f * c, rr + 1.42f * c, y, y + 0.09f * c, 64, 1); y += 0.09f * c;
+            // 额枋底面：每个柱间一朵金花（仰视正对着）
+            for (int i = 0; i < n; i++)
+            {
+                float an = Mathf.PI * 2 * i / n; var p = new Vector3(Mathf.Cos(an), 0, Mathf.Sin(an)) * rr + Vector3.up * (shaftY1 + capH);
+                b.Rosette(p, Vector3.down, 0.55f * c, 0.12f * c, 1);
+            }
+            b.Ring(rr - 1.3f * c, rr + 1.3f * c, y, y + 1.0f * c, 64, 0); y += 1.0f * c;
+            // 齿饰：檐口下内侧一圈小方块
+            {
+                float rIn = rr - 1.3f * c, dw = 0.17f * c; int nd = Mathf.FloorToInt(Mathf.PI * 2 * rIn / (dw * 2f));
+                for (int i = 0; i < nd; i++)
+                {
+                    float an = Mathf.PI * 2 * i / nd; var dir = new Vector3(Mathf.Cos(an), 0, Mathf.Sin(an));
+                    b.Box(dir * (rIn - 0.12f * c) + Vector3.up * (y - 0.16f * c), new Vector3(dw, 0.3f * c, 0.24f * c), 0, Quaternion.LookRotation(dir));
+                }
+            }
+            b.Ring(rr - 1.78f * c, rr + 1.78f * c, y, y + 0.36f * c, 64, 0); y += 0.36f * c;
+            b.Ring(rr - 1.84f * c, rr - 1.66f * c, y - 0.06f * c, y + 0.04f * c, 64, 1);
+            height = y;
+            if (dome)
+            {
+                // 鼓座：一圈矮墙 + 金带
+                float r0 = rr - 1.2f * c;
+                b.Ring(r0, rr + 1.3f * c, y, y + 2.2f * c, 64, 0);
+                b.Ring(r0 - 0.06f * c, r0 + 0.02f * c, y + 2.2f * c, y + 2.4f * c, 64, 1);
+                y += 2.4f * c;
+                height = Dome(b, r0, y, r0 * 0.62f, r0 * 0.27f);
+            }
+            var g = new GameObject("mesh"); g.transform.SetParent(root, false);
+            g.AddComponent<MeshFilter>().sharedMesh = b.Build(name);
+            var mr = g.AddComponent<MeshRenderer>(); mr.sharedMaterials = new[] { marbleMat, goldMat, capMat, panelMat };
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false;
             return root;
         }
 
-        /// <summary>倒锥形岩岛：顶面平（铺石），往下收成尖，每圈半径按角度起伏，像崩下来的一块山</summary>
-        static Mesh Island(float diam, System.Random rnd)
+        /// <summary>藻井穹顶（从里往上看）：椭球面 5 圈 × 28 格，每格一圈边框 + 往外凹进去的格心（两级退台、青金石色）+ 金花；顶上天窗一圈金边。返回穹顶最高点高度</summary>
+        static float Dome(MB b, float R, float y0, float H, float Ro)
         {
-            float R = diam / 2; int seg = 22;
-            float[] prof = { 1f, 1.02f, 0.92f, 0.7f, 0.45f, 0.2f, 0.02f };
-            float[] ys = { 0f, -0.06f, -0.22f, -0.5f, -0.8f, -1.1f, -1.4f };
-            float ph1 = (float)rnd.NextDouble() * 6f, ph2 = (float)rnd.NextDouble() * 6f;
-            var v = new List<Vector3>(); var t = new List<int>();
-            for (int j = 0; j < prof.Length; j++)
-                for (int i = 0; i < seg; i++)
-                {
-                    float a = Mathf.PI * 2 * i / seg;
-                    float n = 1f + 0.12f * Mathf.Sin(a * 3 + ph1 + j * 0.7f) + 0.07f * Mathf.Sin(a * 7 + ph2 - j) + (j > 1 ? 0.1f * ((float)rnd.NextDouble() - 0.5f) : 0f);
-                    v.Add(new Vector3(Mathf.Cos(a) * R * prof[j] * n, ys[j] * R + (j > 0 ? 0.08f * R * ((float)rnd.NextDouble() - 0.5f) : 0f), Mathf.Sin(a) * R * prof[j] * n));
-                }
-            for (int j = 0; j < prof.Length - 1; j++)
-                for (int i = 0; i < seg; i++)
-                {
-                    int a0 = j * seg + i, b0 = j * seg + (i + 1) % seg, c0 = (j + 1) * seg + (i + 1) % seg, d0 = (j + 1) * seg + i;
-                    t.AddRange(new[] { a0, b0, c0, a0, c0, d0 });
-                }
-            int ctr = v.Count; v.Add(Vector3.zero);
-            for (int i = 0; i < seg; i++) t.AddRange(new[] { ctr, (i + 1) % seg, i });
-            // 绕序统一朝外：按面法线和“离中轴方向”比较，反的翻过来
-            for (int k = 0; k < t.Count; k += 3)
+            float thO = Mathf.Acos(Mathf.Clamp(Ro / R, 0f, 0.99f));
+            Vector3 S(float th, float ph) => new(R * Mathf.Cos(th) * Mathf.Cos(ph), y0 + H * Mathf.Sin(th), R * Mathf.Cos(th) * Mathf.Sin(ph));
+            Vector3 Nout(float th, float ph) => new Vector3(Mathf.Cos(th) * Mathf.Cos(ph) / R, Mathf.Sin(th) / H, Mathf.Cos(th) * Mathf.Sin(ph) / R).normalized;
+            int nLon = 28, nLat = 5; float th0 = 0.03f, th1 = thO - 0.09f;
+            // 最底一圈、最顶一圈平带
+            for (int i = 0; i < nLon; i++)
             {
-                Vector3 p0 = v[t[k]], p1 = v[t[k + 1]], p2 = v[t[k + 2]];
-                var nn = Vector3.Cross(p1 - p0, p2 - p0); var mid = (p0 + p1 + p2) / 3f;
-                var outDir = k >= (prof.Length - 1) * seg * 6 ? Vector3.up : new Vector3(mid.x, mid.y * 0.2f, mid.z);
-                if (Vector3.Dot(nn, outDir) < 0) { int tmp = t[k + 1]; t[k + 1] = t[k + 2]; t[k + 2] = tmp; }
+                float p0 = Mathf.PI * 2 * i / nLon, p1 = Mathf.PI * 2 * (i + 1) / nLon;
+                b.Quad(S(0, p0), S(0, p1), S(th0, p1), S(th0, p0), -Nout(th0 * 0.5f, (p0 + p1) * 0.5f), 0);
+                b.Quad(S(th1, p0), S(th1, p1), S(thO, p1), S(thO, p0), -Nout((th1 + thO) * 0.5f, (p0 + p1) * 0.5f), 0);
             }
-            // 平直着色：拆顶点
-            var fv = new List<Vector3>(); var ft = new List<int>();
-            for (int k = 0; k < t.Count; k++) { fv.Add(v[t[k]]); ft.Add(k); }
-            var m = new Mesh { name = "SW_HeavenIsland" }; m.SetVertices(fv); m.SetTriangles(ft, 0); m.RecalculateNormals(); m.RecalculateBounds();
-            return m;
+            for (int j = 0; j < nLat; j++)
+            {
+                // 越往上格子越小（真实藻井的收分）
+                float ta = Mathf.Lerp(th0, th1, Mathf.Pow(j / (float)nLat, 0.85f)), tb = Mathf.Lerp(th0, th1, Mathf.Pow((j + 1) / (float)nLat, 0.85f));
+                for (int i = 0; i < nLon; i++)
+                {
+                    float pa = Mathf.PI * 2 * i / nLon, pb = Mathf.PI * 2 * (i + 1) / nLon;
+                    const float f = 0.17f;
+                    float tA = Mathf.Lerp(ta, tb, f), tB = Mathf.Lerp(ta, tb, 1 - f), pA = Mathf.Lerp(pa, pb, f), pB = Mathf.Lerp(pa, pb, 1 - f);
+                    Vector3 c00 = S(ta, pa), c10 = S(ta, pb), c11 = S(tb, pb), c01 = S(tb, pa);
+                    Vector3 i00 = S(tA, pA), i10 = S(tA, pB), i11 = S(tB, pB), i01 = S(tB, pA);
+                    var nIn = -Nout((ta + tb) * 0.5f, (pa + pb) * 0.5f);
+                    // 边框（四条梯形）
+                    b.Quad(c00, c10, i10, i00, nIn, 0); b.Quad(c10, c11, i11, i10, nIn, 0);
+                    b.Quad(c11, c01, i01, i11, nIn, 0); b.Quad(c01, c00, i00, i01, nIn, 0);
+                    // 格心往外凹（两级退台：先退一圈，再退到底）
+                    float cell = Mathf.Min(Vector3.Distance(c00, c10), Vector3.Distance(c00, c01));
+                    float d1 = cell * 0.09f, d2 = cell * 0.17f;
+                    var no = -nIn;
+                    Vector3 mid = (i00 + i10 + i11 + i01) * 0.25f;
+                    Vector3 Sh(Vector3 p, float d) => p + no * d;
+                    Vector3 L(Vector3 p, float k) => Vector3.Lerp(p, mid, k);
+                    Vector3 j00 = Sh(i00, d1), j10 = Sh(i10, d1), j11 = Sh(i11, d1), j01 = Sh(i01, d1);
+                    Vector3 k00 = Sh(L(i00, 0.16f), d1), k10 = Sh(L(i10, 0.16f), d1), k11 = Sh(L(i11, 0.16f), d1), k01 = Sh(L(i01, 0.16f), d1);
+                    Vector3 m00 = Sh(L(i00, 0.16f), d2), m10 = Sh(L(i10, 0.16f), d2), m11 = Sh(L(i11, 0.16f), d2), m01 = Sh(L(i01, 0.16f), d2);
+                    Vector3 W(Vector3 p, Vector3 q) => (mid - (p + q) * 0.5f).normalized;
+                    // 第一级侧壁 + 台面
+                    b.Quad(i00, i10, j10, j00, W(i00, i10), 0); b.Quad(i10, i11, j11, j10, W(i10, i11), 0);
+                    b.Quad(i11, i01, j01, j11, W(i11, i01), 0); b.Quad(i01, i00, j00, j01, W(i01, i00), 0);
+                    b.Quad(j00, j10, k10, k00, nIn, 0); b.Quad(j10, j11, k11, k10, nIn, 0);
+                    b.Quad(j11, j01, k01, k11, nIn, 0); b.Quad(j01, j00, k00, k01, nIn, 0);
+                    // 第二级侧壁（金细线）+ 格心
+                    b.Quad(k00, k10, m10, m00, W(k00, k10), 1); b.Quad(k10, k11, m11, m10, W(k10, k11), 1);
+                    b.Quad(k11, k01, m01, m11, W(k11, k01), 1); b.Quad(k01, k00, m00, m01, W(k01, k00), 1);
+                    b.Quad(m00, m10, m11, m01, nIn, 3);
+                    b.Rosette(Sh(mid, d2), nIn, cell * 0.16f, cell * 0.06f, 1);
+                }
+            }
+            // 天窗：一圈金边
+            float yT = y0 + H * Mathf.Sin(thO);
+            b.Ring(Ro - 0.02f * R, Ro + 0.05f * R, yT - 0.03f * R, yT, 64, 1);
+            return yT;
         }
 
-        static Mesh Cone(float r0, float r1, float h, int seg)
-        {
-            var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
-            for (int i = 0; i <= seg; i++)
-            {
-                float a = Mathf.PI * 2 * i / seg; var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
-                v.Add(d * r0); uv.Add(new Vector2(i / (float)seg * 4, 0));
-                v.Add(d * r1 + Vector3.down * h); uv.Add(new Vector2(i / (float)seg * 4, 1));
-            }
-            for (int i = 0; i < seg; i++) { int a = i * 2; t.AddRange(new[] { a, a + 2, a + 3, a, a + 3, a + 1 }); }
-            var m = new Mesh { name = "SW_HeavenRay" }; m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(t, 0); m.RecalculateNormals(); m.RecalculateBounds(); return m;
-        }
-
-        /// <summary>简单的多子网格拼装器（平直着色，箱体带平铺 UV）</summary>
+        /// <summary>简单的多子网格拼装器（0 大理石 / 1 金 / 2 柱头精模材质 / 3 藻井格心）</summary>
         class MB
         {
             readonly List<Vector3> v = new(); readonly List<Vector3> n = new(); readonly List<Vector2> uv = new();
-            readonly List<int>[] t = { new(), new() };
-            void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 nn, int sub)
+            readonly List<int>[] t = { new(), new(), new(), new() };
+            public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 nn, int sub)
             {
                 int o = v.Count; v.Add(a); v.Add(b); v.Add(c); v.Add(d); for (int i = 0; i < 4; i++) n.Add(nn);
-                var u = Mathf.Abs(nn.y) > 0.5f ? Vector3.right : Vector3.Cross(Vector3.up, nn).normalized; var w = Mathf.Abs(nn.y) > 0.5f ? Vector3.forward : Vector3.up;
-                foreach (var p in new[] { a, b, c, d }) uv.Add(new Vector2(Vector3.Dot(p, u), Vector3.Dot(p, w)) * 2f);
+                var u = Mathf.Abs(nn.y) > 0.7f ? Vector3.right : Vector3.Cross(Vector3.up, nn).normalized; var w = Mathf.Abs(nn.y) > 0.7f ? Vector3.forward : Vector3.up;
+                foreach (var p in new[] { a, b, c, d }) uv.Add(new Vector2(Vector3.Dot(p, u), Vector3.Dot(p, w)));
                 bool ok = Vector3.Dot(Vector3.Cross(b - a, c - a), nn) > 0;
                 if (ok) t[sub].AddRange(new[] { o, o + 1, o + 2, o, o + 2, o + 3 }); else t[sub].AddRange(new[] { o, o + 2, o + 1, o, o + 3, o + 2 });
             }
-            public void Box(Vector3 c, Vector3 s, int sub)
+            void QuadN(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 na, Vector3 nb, Vector3 nc, Vector3 nd, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud, int sub)
+            {
+                int o = v.Count; v.Add(a); v.Add(b); v.Add(c); v.Add(d); n.Add(na); n.Add(nb); n.Add(nc); n.Add(nd); uv.Add(ua); uv.Add(ub); uv.Add(uc); uv.Add(ud);
+                bool ok = Vector3.Dot(Vector3.Cross(b - a, c - a), na + nb + nc + nd) > 0;
+                if (ok) t[sub].AddRange(new[] { o, o + 1, o + 2, o, o + 2, o + 3 }); else t[sub].AddRange(new[] { o, o + 2, o + 1, o, o + 3, o + 2 });
+            }
+            public void Box(Vector3 c, Vector3 s, int sub, Quaternion r)
             {
                 var h = s * 0.5f;
-                Vector3 P(float x, float y, float z) => c + new Vector3(h.x * x, h.y * y, h.z * z);
-                Quad(P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1), Vector3.up, sub);
-                Quad(P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1), Vector3.down, sub);
-                Quad(P(-1, -1, -1), P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1), Vector3.back, sub);
-                Quad(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), Vector3.forward, sub);
-                Quad(P(-1, -1, -1), P(-1, -1, 1), P(-1, 1, 1), P(-1, 1, -1), Vector3.left, sub);
-                Quad(P(1, -1, -1), P(1, -1, 1), P(1, 1, 1), P(1, 1, -1), Vector3.right, sub);
+                Vector3 P(float x, float y, float z) => c + r * new Vector3(h.x * x, h.y * y, h.z * z);
+                Quad(P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1), r * Vector3.up, sub);
+                Quad(P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1), r * Vector3.down, sub);
+                Quad(P(-1, -1, -1), P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1), r * Vector3.back, sub);
+                Quad(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), r * Vector3.forward, sub);
+                Quad(P(-1, -1, -1), P(-1, -1, 1), P(-1, 1, 1), P(-1, 1, -1), r * Vector3.left, sub);
+                Quad(P(1, -1, -1), P(1, -1, 1), P(1, 1, 1), P(1, 1, -1), r * Vector3.right, sub);
             }
-            public void Gable(float rw, float rd, float y, float h, int sub)
-            {
-                // 两片坡屋面
-                var nl = new Vector3(-h, rw, 0).normalized; var nr = new Vector3(h, rw, 0).normalized;
-                Quad(new Vector3(-rw, y, -rd), new Vector3(0, y + h, -rd), new Vector3(0, y + h, rd), new Vector3(-rw, y, rd), nl, sub);
-                Quad(new Vector3(rw, y, -rd), new Vector3(0, y + h, -rd), new Vector3(0, y + h, rd), new Vector3(rw, y, rd), nr, sub);
-                // 前后山花三角（退进 2 cm 像有檐口框）
-                foreach (var zz in new[] { -rd, rd })
-                {
-                    var nn = zz < 0 ? Vector3.back : Vector3.forward;
-                    int o = v.Count; v.Add(new Vector3(-rw, y, zz)); v.Add(new Vector3(rw, y, zz)); v.Add(new Vector3(0, y + h, zz));
-                    for (int i = 0; i < 3; i++) { n.Add(nn); uv.Add(new Vector2(v[o + i].x, v[o + i].y) * 2f); }
-                    bool ok = Vector3.Dot(Vector3.Cross(v[o + 1] - v[o], v[o + 2] - v[o]), nn) > 0;
-                    if (ok) t[sub].AddRange(new[] { o, o + 1, o + 2 }); else t[sub].AddRange(new[] { o, o + 2, o + 1 });
-                }
-            }
-            /// <summary>圆环带（矩形截面）：顶 / 底 / 内壁 / 外壁四个面，法线各自朝外</summary>
+            /// <summary>圆环带（矩形截面）：顶 / 底 / 内壁 / 外壁四个面；内外壁每个顶点用自己的径向法线（圆滑，不是一条条竖棱）</summary>
             public void Ring(float rIn, float rOut, float y0, float y1, int seg, int sub)
             {
+                Vector3 U = Vector3.up;
                 for (int i = 0; i < seg; i++)
                 {
                     float a0 = Mathf.PI * 2 * i / seg, a1 = Mathf.PI * 2 * (i + 1) / seg;
-                    var d0 = new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)); var d1 = new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1)); var dm = (d0 + d1).normalized;
-                    Quad(d0 * rIn + Vector3.up * y1, d1 * rIn + Vector3.up * y1, d1 * rOut + Vector3.up * y1, d0 * rOut + Vector3.up * y1, Vector3.up, sub);
-                    Quad(d0 * rIn + Vector3.up * y0, d1 * rIn + Vector3.up * y0, d1 * rOut + Vector3.up * y0, d0 * rOut + Vector3.up * y0, Vector3.down, sub);
-                    Quad(d0 * rIn + Vector3.up * y0, d1 * rIn + Vector3.up * y0, d1 * rIn + Vector3.up * y1, d0 * rIn + Vector3.up * y1, -dm, sub);
-                    Quad(d0 * rOut + Vector3.up * y0, d1 * rOut + Vector3.up * y0, d1 * rOut + Vector3.up * y1, d0 * rOut + Vector3.up * y1, dm, sub);
+                    var d0 = new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)); var d1 = new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1));
+                    Quad(d0 * rIn + U * y1, d1 * rIn + U * y1, d1 * rOut + U * y1, d0 * rOut + U * y1, U, sub);
+                    Quad(d0 * rIn + U * y0, d1 * rIn + U * y0, d1 * rOut + U * y0, d0 * rOut + U * y0, Vector3.down, sub);
+                    float s0 = a0 * rIn, s1 = a1 * rIn, o0 = a0 * rOut, o1 = a1 * rOut;
+                    QuadN(d0 * rIn + U * y0, d1 * rIn + U * y0, d1 * rIn + U * y1, d0 * rIn + U * y1, -d0, -d1, -d1, -d0,
+                        new Vector2(s0, y0), new Vector2(s1, y0), new Vector2(s1, y1), new Vector2(s0, y1), sub);
+                    QuadN(d0 * rOut + U * y0, d1 * rOut + U * y0, d1 * rOut + U * y1, d0 * rOut + U * y1, d0, d1, d1, d0,
+                        new Vector2(o0, y0), new Vector2(o1, y0), new Vector2(o1, y1), new Vector2(o0, y1), sub);
                 }
             }
-            public void Add(Mesh m, Vector3 off, int sub)
+            /// <summary>车削：profile = (半径, 高) 从下往上走（外法线 = 切线顺时针转 90°），绕 at 的竖轴</summary>
+            public void Lathe(List<Vector2> prof, Vector3 at, int seg, int sub)
+            {
+                Vector2 SegN(int k) { var a = (prof[k + 1] - prof[k]).normalized; return new Vector2(a.y, -a.x); }
+                Vector2 N2(int idx)
+                {
+                    Vector2 acc = Vector2.zero;
+                    if (idx > 0) acc += SegN(idx - 1);
+                    if (idx < prof.Count - 1) acc += SegN(idx);
+                    return acc.normalized;
+                }
+                for (int k = 0; k < prof.Count - 1; k++)
+                {
+                    Vector2 p0 = prof[k], p1 = prof[k + 1];
+                    if ((p1 - p0).sqrMagnitude < 1e-12f) continue;
+                    var sn = SegN(k);
+                    // 顶点法线取前后两段平均（圆环面圆滑）；拐角太尖（> 50°）就用本段自己的法线，棱角不发糊
+                    Vector2 n0 = N2(k), n1 = N2(k + 1);
+                    if (Vector2.Dot(n0, sn) < 0.64f) n0 = sn;
+                    if (Vector2.Dot(n1, sn) < 0.64f) n1 = sn;
+                    for (int i = 0; i < seg; i++)
+                    {
+                        float a0 = Mathf.PI * 2 * i / seg, a1 = Mathf.PI * 2 * (i + 1) / seg;
+                        var d0 = new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)); var d1 = new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1));
+                        Vector3 V(Vector3 d, Vector2 p) => at + d * p.x + Vector3.up * p.y;
+                        Vector3 Nn(Vector3 d, Vector2 nn) => (d * nn.x + Vector3.up * nn.y).normalized;
+                        QuadN(V(d0, p0), V(d1, p0), V(d1, p1), V(d0, p1), Nn(d0, n0), Nn(d1, n0), Nn(d1, n1), Nn(d0, n1),
+                            new Vector2(a0 * 0.3f, p0.y * 3f), new Vector2(a1 * 0.3f, p0.y * 3f), new Vector2(a1 * 0.3f, p1.y * 3f), new Vector2(a0 * 0.3f, p1.y * 3f), sub);
+                    }
+                }
+            }
+            /// <summary>金花：8 瓣浅浮雕（中心鼓起 + 一圈花瓣尖），朝 nrm 方向凸出</summary>
+            public void Rosette(Vector3 c, Vector3 nrm, float r, float h, int sub)
+            {
+                nrm.Normalize();
+                var t1 = Vector3.Cross(nrm, Mathf.Abs(nrm.y) > 0.9f ? Vector3.right : Vector3.up).normalized; var t2 = Vector3.Cross(nrm, t1);
+                const int seg = 12;
+                var top = c + nrm * h;
+                Vector3 Rim(int i) { float an = Mathf.PI * 2 * i / seg; float rr = (i % 2 == 0) ? r : r * 0.55f; return c + (t1 * Mathf.Cos(an) + t2 * Mathf.Sin(an)) * rr + nrm * (i % 2 == 0 ? h * 0.15f : h * 0.4f); }
+                Vector3 Mid(int i) { float an = Mathf.PI * 2 * i / seg; float rr = (i % 2 == 0) ? r * 0.5f : r * 0.3f; return c + (t1 * Mathf.Cos(an) + t2 * Mathf.Sin(an)) * rr + nrm * h * 0.75f; }
+                for (int i = 0; i < seg; i++)
+                {
+                    int j = (i + 1) % seg;
+                    var a = Rim(i); var bq = Rim(j); var m1 = Mid(j); var m0 = Mid(i);
+                    var fn = Vector3.Cross(bq - a, m0 - a).normalized; if (Vector3.Dot(fn, nrm) < 0) fn = -fn;
+                    Quad(a, bq, m1, m0, (fn + nrm).normalized, sub);
+                    var fn2 = Vector3.Cross(m1 - m0, top - m0).normalized; if (Vector3.Dot(fn2, nrm) < 0) fn2 = -fn2;
+                    Quad(m0, m1, top, top, (fn2 + nrm).normalized, sub);
+                }
+            }
+            public void Add(Mesh m, Matrix4x4 M, int sub)
             {
                 int o = v.Count; var mv = m.vertices; var mn = m.normals; var mu = m.uv;
-                for (int i = 0; i < mv.Length; i++) { v.Add(mv[i] + off); n.Add(mn.Length > i ? mn[i] : Vector3.up); uv.Add(mu.Length > i ? mu[i] : Vector2.zero); }
+                var Mn = M.inverse.transpose;
+                for (int i = 0; i < mv.Length; i++) { v.Add(M.MultiplyPoint3x4(mv[i])); n.Add(mn.Length > i ? Mn.MultiplyVector(mn[i]).normalized : Vector3.up); uv.Add(mu.Length > i ? mu[i] : Vector2.zero); }
                 foreach (var idx in m.triangles) t[sub].Add(o + idx);
             }
             public Mesh Build(string name)
             {
                 var m = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-                m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.subMeshCount = 2; m.SetTriangles(t[0], 0); m.SetTriangles(t[1], 1); m.RecalculateBounds();
+                m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.subMeshCount = 4;
+                for (int i = 0; i < 4; i++) m.SetTriangles(t[i], i);
+                m.RecalculateTangents(); m.RecalculateBounds();
                 return m;
             }
         }
