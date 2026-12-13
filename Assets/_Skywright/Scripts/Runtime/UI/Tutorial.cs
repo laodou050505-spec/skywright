@@ -60,10 +60,10 @@ namespace Skywright
         static readonly (string t, string b, Ico i)[] Steps =
         {
             ("捏住石块", "手伸到左边云口，\n拇指和食指指尖\n捏在一起，\n就能拿起石块", Ico.Pinch),
-            ("转动石块", "捏着石块拧手腕，\n金色弧线走满，\n石块就转 90°；\n手腕回正不会转回去", Ico.Twist),
+            ("转动石块", "捏着石块直接转，\n松手会自动摆正；\n井口上的金色虚影，\n就是落下的样子", Ico.Twist),
             ("对准井口", "把石块拿到\n中间井口的正上方，\n塔顶会出现金色落点", Ico.Drop),
             ("放下", "张开手指，石块落下。\n在井口外张手，\n石块会停在半空，\n等你再来捏", Ico.Drop),
-            ("目标", "右边的罗马柱是进度：\n塔长高一截，它长一节；\n长到柱头、塔稳住三息，\n就顶破天花板", Ico.Goal),
+            ("目标", "右边的罗马柱是进度：\n塔长高一截，它长一节；\n长到柱头，放上金柱头\n稳住三息，就顶破天花板", Ico.Goal),
             ("累了就歇一歇", "用食指戳一下\n右边的“暂停”石，\n时间就停下来，\n塔也不会倒", Ico.Tap),
         };
 
@@ -125,12 +125,12 @@ namespace Skywright
             if (game.state is not (GameState.Playing or GameState.Holding)) { Stop(); return; }
             if (stone)
             {
-                hideK = Mathf.MoveTowards(hideK, game.state == GameState.Holding ? 1f : 0f, Time.unscaledDeltaTime / 0.3f);
+                hideK = Mathf.MoveTowards(hideK, game.state == GameState.Holding || game.Crowning ? 1f : 0f, Time.unscaledDeltaTime / 0.3f);
                 float he = hideK * hideK * (3f - 2f * hideK);
                 stone.transform.localScale = Vector3.one * S * Mathf.Max(0.001f, 1f - he);
                 if (ghost) ghost.gameObject.SetActive(hideK < 0.01f && ghost.gameObject.activeSelf);
             }
-            if (game.state == GameState.Holding) return;   // 稳住期间：步骤计时暂停
+            if (game.state == GameState.Holding || game.Crowning) return;   // 稳住 / 封顶期间：步骤计时暂停（让位给封顶名牌）
             stepT += Time.deltaTime;
             switch (step)
             {

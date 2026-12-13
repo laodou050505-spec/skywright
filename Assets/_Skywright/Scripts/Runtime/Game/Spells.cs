@@ -21,6 +21,8 @@ namespace Skywright
         readonly Material[] glyphMats = new Material[3];
         readonly Material[] pipMats = new Material[3];
         float[] glow = new float[3];
+        readonly float[] offer = new float[3];   // 12-12：0 = 挂在罗马柱上，1 = 飘到右手边“递给玩家”
+        readonly Vector3[] home = new Vector3[3];
         GameTuning G => GameTuning.I;
         public bool Enabled => game && game.Level != null && (game.Level.goldSpells || game.Level.wind);
         bool GoldLevel => game && game.Level != null && game.Level.goldSpells;
@@ -50,7 +52,7 @@ namespace Skywright
                 q.transform.SetParent(m, false); q.transform.localPosition = new Vector3(0, 0.0075f, 0); q.transform.localRotation = Quaternion.Euler(90, 0, 0); q.transform.localScale = Vector3.one * 0.038f;
                 glyphMats[i] = new Material(A.rune) { mainTexture = tex[i] }; glyphMats[i].SetFloat("_Glow", 0.12f); glyphMats[i].SetFloat("_Flow", 0f);
                 q.GetComponent<Renderer>().sharedMaterial = glyphMats[i];
-                medals[i] = m;
+                medals[i] = m; home[i] = m.localPosition;
                 // 能量金钉（柱础前面一排）
                 var pip = GameObject.CreatePrimitive(PrimitiveType.Sphere); Destroy(pip.GetComponent<Collider>()); pip.name = "Charge" + i;
                 pip.transform.SetParent(rulerRoot, false); pip.transform.localPosition = new Vector3(-0.016f + i * 0.016f, 0.02f, -0.058f); pip.transform.localScale = Vector3.one * 0.008f;
@@ -90,6 +92,13 @@ namespace Skywright
                 glow[i] = Mathf.MoveTowards(glow[i], target, dt * 1.5f);
                 glyphMats[i].SetFloat("_Glow", glow[i]);
                 pipMats[i].SetColor("_EmissionColor", i < charges ? new Color(1.6f, 1.05f, 0.4f) : Color.black);
+                // 12-12 能用的符文从柱身飘出来，停在右手边、视线下方（往玩家这边 12 cm、往塔那边 7 cm），上下轻轻浮动；
+                // 用掉 / 没能量就慢慢飘回柱子上。看到“东西飘到手边”就知道可以伸手捏
+                bool live = game.state is GameState.Playing or GameState.Holding && !game.Paused;
+                offer[i] = Mathf.MoveTowards(offer[i], ready && live ? 1f : 0f, dt * (ready ? 0.9f : 1.6f));
+                float e = offer[i] * offer[i] * (3f - 2f * offer[i]);
+                var away = new Vector3(-0.07f, 0.03f - i * 0.005f, -0.12f) + Vector3.up * (0.006f * Mathf.Sin(Time.time * 1.7f + i * 2.1f));
+                medals[i].localPosition = home[i] + away * e + new Vector3(0, 0.025f * Mathf.Sin(e * Mathf.PI), 0);
                 // 徽章正对玩家（圆饼法线 = 本地 y 朝向玩家，符文的“上”= 本地 z 朝世界上方）
                 var cam = Camera.main; if (cam) { var to = cam.transform.position - medals[i].position; to.y = 0; if (to.sqrMagnitude > 1e-4f) medals[i].rotation = Quaternion.LookRotation(Vector3.up, to.normalized); }
             }

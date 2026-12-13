@@ -15,6 +15,8 @@ namespace Skywright
         public PieceState state;
         public Rigidbody rb;
         public MeshRenderer view;
+        /// <summary>松手落下那一刻的位置 / 朝向（判“放得准”：落下后有没有滑、有没有翻）；judged = 已经判过</summary>
+        [System.NonSerialized] public Vector3 dropPos; [System.NonSerialized] public Quaternion dropRot; [System.NonSerialized] public bool judged;
         /// <summary>剩余悬停时间（秒）；手里拿着时不走</summary>
         public float timer;
         public float settledFor;

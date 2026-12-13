@@ -80,7 +80,7 @@ namespace Skywright
             }
             else if (cur != null && !leaving) leaving = true;
             // ── 显示 ──
-            bool mile = flow && flow.MilestoneShowing;   // 无尽升层名牌在同一位置：先让它
+            bool mile = flow && (flow.MilestoneShowing || flow.CrownShowing);   // 无尽升层名牌 / 封顶名牌在同一位置：先让它
             if (cur == null && queue.Count > 0 && playing && game.state == GameState.Playing && !(flow && flow.TutorialRunning) && !mile) Show(queue[0]);
             if (cur != null)
             {

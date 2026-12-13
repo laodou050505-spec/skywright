@@ -396,6 +396,68 @@ namespace Skywright
             fireScale0 = Mathf.Max(1e-4f, r.lossyScale.y);
         }
 
+        // ── 12-12 塔下沉的提示（PICO 反馈“不理解为什么放下后右侧会升起”的根源：放一块，整座塔往井里沉）：
+        //    沉的时候井口刻铭亮起、石圈内沿扬起一圈石粉、低沉的石磨声；不沉了就慢慢平息。和罗马柱长一节同时发生 ──
+        float sinkK; ParticleSystem rimDust; AudioSource grind;
+        void SinkCue(float dt)
+        {
+            bool sinking = game.tower.SinkRate > 0.001f && game.state is GameState.Playing or GameState.Holding;
+            sinkK = Mathf.MoveTowards(sinkK, sinking ? 1f : 0f, dt * (sinking ? 5f : 1.5f));
+            if (!rimDust && A)
+            {
+                rimDust = Particles("RimDust", root, A.Glow(A.dustAtlas ? A.dustAtlas : A.mist, new Color(1f, 0.96f, 0.88f, 0.45f), 0f), 80);
+                if (A.dustAtlas) CloudSheet(rimDust, 2, 0, 3);
+                rimDust.transform.position = wellC + Vector3.up * 0.026f;
+                var m = rimDust.main; m.simulationSpace = ParticleSystemSimulationSpace.World; m.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.1f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.025f); m.startSpeed = new ParticleSystem.MinMaxCurve(0.01f, 0.03f); m.gravityModifier = -0.01f;
+                var sh = rimDust.shape; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = G.wellRadius; sh.radiusThickness = 0.05f; sh.rotation = new Vector3(-90, 0, 0);
+                FadeInOut(rimDust, 0.25f); rimDust.Play();
+            }
+            if (rimDust) { var e = rimDust.emission; e.rateOverTime = 30f * sinkK; }
+            if (!grind && sinkK > 0.01f) { grind = Sfx.Loop("burst_rise", wellC, 0f); if (grind) { grind.pitch = 1.35f; grind.spatialBlend = 1f; grind.minDistance = 0.3f; grind.maxDistance = 3f; } }
+            if (grind) grind.volume = 0.22f * sinkK * Sfx.SfxVolume * (game.Paused ? 0f : 1f);
+        }
+
+        // ── 12-12 掉块 → 一缕烟飞去把一盆火压灭（看得出“掉一块 = 灭一盆火”）──
+        int pendingLives = -1; ParticleSystem smokeTrail;
+        readonly List<(Vector3 a, int idx, float t0)> smokeWisps = new();
+        public void LoseLifeFrom(Vector3 from, int target)
+        {
+            if (!flames[0]) return;
+            if (pendingLives < 0 || pendingLives > lives) pendingLives = lives;
+            if (target >= pendingLives) return;
+            for (int i = pendingLives - 1; i >= target; i--) smokeWisps.Add((from, i, Time.time + (pendingLives - 1 - i) * 0.25f));
+            pendingLives = target;
+            Sfx.Play("release", from, 0.3f, 0.7f);
+        }
+        void UpdateSmokeWisps()
+        {
+            if (smokeWisps.Count == 0 || !A) return;
+            if (!smokeTrail)
+            {
+                smokeTrail = Particles("LifeSmoke", root, A.Cloud(A.dustAtlas ? A.dustAtlas : A.mist, new Color(0.42f, 0.40f, 0.38f, 0.75f), 0f), 400);
+                if (A.dustAtlas) CloudSheet(smokeTrail, 2, 2, 3);
+                var m = smokeTrail.main; m.simulationSpace = ParticleSystemSimulationSpace.World; var e = smokeTrail.emission; e.rateOverTime = 0; var sh = smokeTrail.shape; sh.enabled = false;
+                var col = smokeTrail.colorOverLifetime; col.enabled = true; var gr = new Gradient(); gr.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) }, new[] { new GradientAlphaKey(0.8f, 0), new GradientAlphaKey(0, 1) }); col.color = gr;
+                smokeTrail.Play();
+            }
+            for (int k = smokeWisps.Count - 1; k >= 0; k--)
+            {
+                var (a, idx, t0) = smokeWisps[k];
+                if (Time.time < t0) continue;
+                var b = flames[idx].transform.position + Vector3.up * 0.03f;
+                float u = Mathf.Clamp01((Time.time - t0) / 1.1f), e = u * u * (3f - 2f * u);
+                var mid = (a + b) * 0.5f + Vector3.up * (0.12f + 0.3f * Vector3.Distance(a, b));
+                var head = Vector3.Lerp(Vector3.Lerp(a, mid, e), Vector3.Lerp(mid, b, e), e);
+                for (int j = 0; j < 3; j++)
+                {
+                    var ep = new ParticleSystem.EmitParams { position = head + Random.insideUnitSphere * 0.008f, velocity = Random.insideUnitSphere * 0.012f + Vector3.up * 0.012f, startSize = Random.Range(0.024f, 0.042f), startLifetime = Random.Range(0.6f, 1.0f), rotation = Random.Range(0f, 360f), startColor = Color.white };
+                    smokeTrail.Emit(ep, 1);
+                }
+                if (u >= 1f) { smokeWisps.RemoveAt(k); if (idx < lives) SetLives(idx); }
+            }
+        }
+
         /// <summary>命数变化：多出来的火盆熄灭（火苗缩小 → 冒一股烟）；重开时重新点燃</summary>
         public void SetLives(int n)
         {
@@ -408,6 +470,8 @@ namespace Skywright
                 if (on && sparks[i] && !sparks[i].isPlaying) sparks[i].Play();
             }
             lives = n;
+            if (pendingLives < 0 || n > pendingLives || smokeWisps.Count == 0) pendingLives = n;
+            if (n == NB) smokeWisps.Clear();
         }
 
         void Update()
@@ -431,7 +495,9 @@ namespace Skywright
                 _ => 0.45f + 0.45f * Mathf.Clamp01(game.Progress),
             };
             target += 2.2f * Mathf.Exp(-(Time.time - game.milestoneTime) * 1.3f);   // 无尽升层：刻铭亮一下再慢慢回落
+            SinkCue(dt); target += 0.9f * sinkK;   // 12-12：塔往井里沉的时候刻铭亮起（“井在把塔吞下去”）
             runeGlow = Mathf.Lerp(runeGlow, target, 1 - Mathf.Exp(-dt * 3f));
+            UpdateSmokeWisps();
             if (runeMat) { runeMat.SetFloat("_Glow", runeGlow); runeMat.SetFloat("_Flow", game.state == GameState.Holding ? 1f : 0.3f); }
             if (wellLight) wellLight.intensity = 1.3f + 0.5f * runeGlow + 0.08f * Mathf.Sin(Time.time * 2.1f);
             if (beam) beam.SetColor("_Color", new Color(1.6f, 1.05f, 0.45f, 1f) * (0.25f + 0.2f * runeGlow + 0.05f * Mathf.Sin(Time.time * 1.3f)));

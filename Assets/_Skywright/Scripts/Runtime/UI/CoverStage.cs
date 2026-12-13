@@ -13,6 +13,15 @@ namespace Skywright
     {
         SkyGame game; Quaternion F; Vector3 fwd, right, W; float holeR = 0.78f;
         Transform titan, holeRoot; Material skyMat, occMat; ParticleSystem smoke;
+        HeavenLayers heaven; float heavenCheck;
+        /// <summary>天庭各层按玩家眼睛摆进洞口视线锥：第一次开洞时摆，之后玩家走开超过 0.7 m 再重摆</summary>
+        void PlaceHeaven()
+        {
+            if (!heaven || !holeRoot || !holeRoot.gameObject.activeInHierarchy) return;
+            var cam = Camera.main; if (!cam) return;
+            var eye = cam.transform.position;
+            if (!heaven.Placed || Vector3.Distance(eye, heaven.PlacedEye) > 0.7f) heaven.Place(eye);
+        }
         float shown, target;            // 0 = 沉在云下 / 洞合上，1 = 立起 / 洞开着
         float delay, dur = 2.6f;
         float titanH, baseY;
@@ -52,7 +61,10 @@ namespace Skywright
                 skyMat.SetTexture("_Sky", A.skyDawn); skyMat.SetFloat("_Exposure", 1.05f);
                 skyMat.SetFloat("_Flatten", 0.25f);   // 没有穹顶油画时的退路：全景天空把视线压向地平线
                 // 11-26 用户（图 8）：洞里糊成一片橙色 → 穹顶油画：视线穿过洞口打到 1.4 m 的虚拟半球上取圆形油画，左右眼透视不同，有真纵深
-                if (CoverArt.I && CoverArt.I.domePainting)
+                // 12-12 用户：洞里的天庭不能像一张图（穹顶油画贴在 1.4 m 的半球上，太近）→ 不再用油画，换成全景天空 + 真有纵深的几层（HeavenLayers）
+                skyMat.SetFloat("_Flatten", 0.45f); skyMat.SetColor("_EdgeColor", new Color(0.9f, 0.62f, 0.3f, 1f));
+                heaven = HeavenLayers.Build(holeRoot, "CoverHeaven", holeRoot.position, R, 7);
+                if (false && CoverArt.I && CoverArt.I.domePainting)
                 {
                     skyMat.SetTexture("_Dome", CoverArt.I.domePainting); skyMat.SetFloat("_UseDome", 1f); skyMat.SetFloat("_DomeR", 1.4f);
                     skyMat.SetFloat("_Exposure", 1.12f); skyMat.SetColor("_EdgeColor", new Color(0.9f, 0.62f, 0.3f, 1f));
@@ -81,6 +93,13 @@ namespace Skywright
                 var plaster = new Material(Shader.Find("Universal Render Pipeline/Lit")); plaster.SetColor("_BaseColor", new Color(0.88f, 0.85f, 0.80f)); plaster.SetFloat("_Smoothness", 0.08f);
                 var slab = new Material(Shader.Find("Universal Render Pipeline/Lit")); slab.SetColor("_BaseColor", new Color(0.46f, 0.42f, 0.38f)); slab.SetFloat("_Smoothness", 0.05f);
                 var rr = rim.AddComponent<MeshRenderer>(); rr.sharedMaterials = new[] { plaster, slab }; rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                // 12-12 斜顶：封面破洞也换成屋顶截面（灰泥 / 木椽 / 望板 / 陶瓦 + 断椽头），和游戏里破顶一致
+                if (!game.VirtualCeilingOn && Quaternion.Angle(game.CoverCeilingTilt, Quaternion.identity) > 4f)
+                {
+                    var dl = holeRoot.InverseTransformDirection(Vector3.ProjectOnPlane(Vector3.down, holeRoot.up).normalized); dl.y = 0;
+                    rim.GetComponent<MeshFilter>().sharedMesh = RoofSection.Mesh(R, dl, 220, 0.10f);
+                    rr.sharedMaterials = RoofSection.Mats(plaster);
+                }
                 // 云座周围几缕写实暖色烟气（照片质感烟团，画出来的云在房间里像剪纸）
                 smoke = Scenery.MakeParticles("CoverSmoke", transform, A.Cloud(A.dustAtlas ? A.dustAtlas : A.clouds[0], new Color(1.05f, 1.0f, 0.94f, 0.22f), 0.1f), 40);
                 if (A.dustAtlas) Scenery.CloudSheet(smoke, 2, 2, 3);
@@ -143,6 +162,7 @@ namespace Skywright
 
         void Update()
         {
+            if ((heavenCheck -= Time.deltaTime) < 0) { heavenCheck = 1f; PlaceHeaven(); }
             if (Mathf.Approximately(shown, target)) return;
             if (delay > 0) { delay -= Time.deltaTime; return; }
             shown = Mathf.MoveTowards(shown, target, Time.deltaTime / dur);

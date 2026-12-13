@@ -84,7 +84,7 @@ namespace Skywright
             while (placed < maxPieces && game.state is GameState.Playing or GameState.Holding)
             {
                 // 达标就停手，等稳住 3 秒（真人也是这样）；如果塔晃到掉回目标以下再接着放
-                if (game.Progress >= 1f)
+                if (game.Progress >= 1f && !game.Crowning)   // 封顶时接着放（当前块就是金柱头）
                 {
                     float hw = 0;
                     while (hw < 6f && game.Progress >= 1f && game.state is GameState.Playing or GameState.Holding) { hw += Time.deltaTime; yield return null; }

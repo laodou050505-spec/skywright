@@ -15,7 +15,7 @@ namespace Skywright
     {
         public HandInput input;
         public Tower tower;
-        public System.Action<Piece> onDropped, onGrabbed, onSnapClick;
+        public System.Action<Piece> onDropped, onGrabbed, onSnapClick, onHovered;
         public Material ghostMat;
 
         class Grip
@@ -31,8 +31,14 @@ namespace Skywright
         }
         /// <summary>机器人打关用：角度完全跟手（它测的是关卡本身能不能过）</summary>
         public static bool freeRotate;
+        /// <summary>12-12 用户选定：旋转改为“完全跟手、松手吸附到最近的直角”（拧手腕触发 90° 的棘轮是要学的特殊手势，不符合直觉）。
+        ///   拿着时石块跟手转，靠近直角时有一点磁吸（snapAngle）；井口上方的金色虚影显示的是吸附后的朝向 = 松手落下的样子。
+        ///   false = 跟手（默认）；true = 旧的三轴棘轮（代码保留）</summary>
+        public const bool Ratchet = false;
         /// <summary>塔达标“稳住”、破顶、结算时：不能再抓块（SkyGame 每帧设置）</summary>
         public bool locked;
+        /// <summary>封顶时只能拿这一块（金柱头）；null = 不限</summary>
+        public Piece onlyPiece;
         float lockedHintCd;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void ResetStatics() => freeRotate = false;
         readonly Grip[] grips = { new(), new() };
@@ -43,7 +49,7 @@ namespace Skywright
         public bool TwistInfo(int side, out Vector3 axis, out int sign, out float frac, out Vector3 center, out float radius)
         {
             var g = grips[side]; axis = Vector3.up; sign = 1; frac = 0; center = default; radius = 0.05f;
-            if (!g.piece || freeRotate || g.leadAxis < 0) return false;
+            if (!Ratchet || !g.piece || freeRotate || g.leadAxis < 0) return false;
             axis = g.leadAxis == 0 ? Vector3.up : g.leadAxis == 1 ? g.axisH : g.axisP; sign = g.leadSign; frac = g.axis >= 0 ? 0f : g.leadFrac;
             var b = g.piece.WorldBounds(); center = b.center; radius = b.extents.magnitude + 0.025f;
             return true;
@@ -123,6 +129,7 @@ namespace Skywright
             {
                 var p = c.GetComponentInParent<Piece>();
                 if (!p || IsHeld(p) || p.state is not (PieceState.Waiting or PieceState.Hover)) continue;
+                if (onlyPiece && p != onlyPiece) continue;
                 float d = Vector3.Distance(c.ClosestPoint(h.pinchPoint), h.pinchPoint);
                 if (d < bestD) { bestD = d; best = p; }
             }
@@ -178,13 +185,14 @@ namespace Skywright
         void Follow(int side, Hand h)
         {
             var g = grips[side]; var p = g.piece;
-            if (!freeRotate) { FollowTwoAxis(g, h, p); return; }
+            if (Ratchet && !freeRotate) { FollowTwoAxis(g, h, p); return; }
             var rot = h.rot * g.offRot;
             // 90° 吸附（塔的格子朝向为准）
             var snapped = SnapRot(rot, tower.Frame, out float ang);
             float w = Mathf.InverseLerp(T.snapAngle, T.snapFull, ang);
             bool nowSnapped = ang <= T.snapFull;
-            if (nowSnapped && !g.snapped) onSnapClick?.Invoke(p);
+            // 转到了“另一个”直角朝向才算转过一次（咔一声、教学第 2 步过关）；刚捏住时本来就在直角上，不算
+            if (nowSnapped && !g.snapped && Quaternion.Angle(snapped, g.baseRot) > 45f) { onSnapClick?.Invoke(p); g.baseRot = snapped; }
             g.snapped = nowSnapped;
             rot = Quaternion.Slerp(rot, snapped, w * w * (3 - 2 * w));
             // 以捏合点为支点：手的等效朝向 = rot * offRot⁻¹
@@ -266,16 +274,23 @@ namespace Skywright
         {
             var g = grips[side]; var p = g.piece; g.piece = null;
             if (!p) return;
-            if (!freeRotate)
+            if (Ratchet && !freeRotate)
             {
                 // 三轴棘轮：松手一定落在整档上（正在自动转的就转完；只是微微跟手的就回到原来的整档；以捏合点为支点）
                 var pinch = p.transform.position - (p.transform.rotation * Quaternion.Inverse(g.baseRot)) * g.off0;
                 if (g.axis >= 0) Commit(g);
                 p.transform.SetPositionAndRotation(pinch + g.off0, g.baseRot);
             }
+            if (!Ratchet && !freeRotate)
+            {
+                // 跟手模式：松手一定落在最近的直角朝向（和虚影一致），以捏合点附近的块中心为支点转正
+                var c0 = p.Center; var sr = SnapRot(p.transform.rotation, tower.Frame, out _);
+                p.transform.rotation = sr; p.transform.position += c0 - p.Center;
+                p.rb.position = p.transform.position; p.rb.rotation = p.transform.rotation;
+            }
             bool canLand = Landing(p, out var landPos, out _, out bool overlapped);
             bool drop = kind == ReleaseKind.Open && canLand;
-            if (!drop) { p.SetFree(PieceState.Hover); return; }   // 别处松手 / 防粘连 / 跟丢：悬停原地
+            if (!drop) { p.SetFree(PieceState.Hover); onHovered?.Invoke(p); return; }   // 别处松手 / 防粘连 / 跟丢：悬停原地（云托住）
             // 对缝吸附：已经接近格子就推正（角度 ≤ seamAngle，水平偏差 ≤ seamDistance）
             var rot = p.transform.rotation;
             var snapped = SnapRot(rot, tower.Frame, out float ang);
@@ -285,6 +300,7 @@ namespace Skywright
             if (ang <= T.seamAngle) p.transform.position += SeamDelta(p);
             p.rb.position = p.transform.position; p.rb.rotation = p.transform.rotation;
             tower.Add(p);
+            p.dropPos = p.transform.position; p.dropRot = p.transform.rotation; p.judged = false;
             p.Drop();
             onDropped?.Invoke(p);
         }
@@ -309,16 +325,18 @@ namespace Skywright
         }
 
         /// <summary>落点：从当前位置往下扫；如果现在就插在塔里，从上方 30 cm 往下扫</summary>
-        public bool Landing(Piece p, out Vector3 pos, out Quaternion rot, out bool overlapped)
+        public bool Landing(Piece p, out Vector3 pos, out Quaternion rot, out bool overlapped) => Landing(p, p.transform.rotation, p.transform.position, out pos, out rot, out overlapped);
+        /// <summary>按指定朝向 / 位置算落点（跟手模式下虚影用吸附后的朝向）</summary>
+        public bool Landing(Piece p, Quaternion r, Vector3 at, out Vector3 pos, out Quaternion rot, out bool overlapped)
         {
-            pos = p.transform.position; rot = p.transform.rotation; overlapped = false;
+            pos = at; rot = r; overlapped = false;
             if (!tower.OverWell(p.Center)) return false;
             overlapped = ShapeQuery.Overlaps(p, pos, rot, Layers.PieceMask);
             var from = overlapped ? pos + Vector3.up * 0.3f : pos;
             if (!ShapeQuery.Cast(p, from, rot, Vector3.down, 2.5f, Layers.PieceMask, out float dist)) return false;
             pos = from + Vector3.down * dist;
-            if (overlapped && pos.y < p.transform.position.y - 0.001f) overlapped = false;   // 扫下来比现在还低：其实没插进去
-            overlapped |= pos.y > p.transform.position.y;
+            if (overlapped && pos.y < at.y - 0.001f) overlapped = false;   // 扫下来比现在还低：其实没插进去
+            overlapped |= pos.y > at.y;
             return tower.FootprintInside(p, pos, rot);   // 底面伸出井口：不让落（松手只会悬停）
         }
 
@@ -327,8 +345,15 @@ namespace Skywright
             Piece shown = null; Vector3 lp = default; Quaternion lr = default;
             for (int s = 0; s < 2 && !shown; s++)
             {
-                var p = grips[s].piece;
-                if (p && Landing(p, out lp, out lr, out _)) shown = p;
+                var p = grips[s].piece; if (!p) continue;
+                if (!Ratchet && !freeRotate)
+                {
+                    // 虚影 = 松手后的样子：吸附到最近直角、绕块中心转正
+                    var sr = SnapRot(p.transform.rotation, tower.Frame, out _);
+                    var at = p.transform.position + (p.Center - (p.transform.position + sr * (p.def.size * (Grid.U * 0.5f))));
+                    if (Landing(p, sr, at, out lp, out lr, out _)) shown = p;
+                }
+                else if (Landing(p, out lp, out lr, out _)) shown = p;
             }
             Aiming = shown;
             ghost.SetActive(shown);

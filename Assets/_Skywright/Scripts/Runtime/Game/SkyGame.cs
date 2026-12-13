@@ -270,9 +270,11 @@ namespace Skywright
             wind = gameObject.AddComponent<Wind>(); wind.Build(this);
             spells = gameObject.AddComponent<Spells>(); spells.Build(this, scenery ? scenery.RulerRoot : null);
             if (!scenery || !scenery.slider) BuildRuler(facing);
-            tower.onFallen += _ => UpdateLamps();
+            tower.noPenalty = p => p && p == Crown;
+            tower.onFallen += p => { if (scenery && p && state is GameState.Playing or GameState.Holding) scenery.LoseLifeFrom(p.Center, LivesLeft); else UpdateLamps(); };   // 12-12：烟飞去熄火
             flow = gameObject.AddComponent<GameFlow>(); flow.Build(this, facing);
-            TwistArc.Attach(grabber);   // 12-11：拧手腕时石块外围的金色弧线（走满 = 转 90°）
+            TwistArc.Attach(grabber);   // 12-11：拧手腕时石块外围的金色弧线（走满 = 转 90°；12-12 改跟手后不再显示，代码保留）
+            Feedback = PlayFeedback.Attach(this);   // 12-12：放得准有奖励、悬停的云托
             grabber.onGrabbed += p => Sfx.Play("pickup", p.Center, 0.7f);
             grabber.onSnapClick += p => Sfx.Play("snap_click", p.Center, 0.6f);
             grabber.onDropped += p => Sfx.Play("release", p.Center, 0.5f);
@@ -376,11 +378,109 @@ namespace Skywright
             tower.EndBurst();
             tower.topTarget = TopTarget();
             tower.ResetTower();
+            Crowning = false; if (Crown && Crown.state is PieceState.Waiting or PieceState.Hover) Destroy(Crown.gameObject); Crown = null;
             spawner.Begin(Level, seed + levelIndex * 101);
             if (spells) spells.ResetLevel();
             hold = 0; SetState(GameState.Playing);
             UpdateLamps();
             onLevelStarted?.Invoke();
+        }
+
+        // ── 封顶仪式（12-12 用户同意）：塔长到柱头时不再干等三秒 —— 云口送来一枚金色柱头，玩家亲手把它放到塔顶，
+        //    放稳了才开始“稳住三息”倒计时。原来到顶后玩家手上空着、只能看着，像“莫名其妙就过了”；现在过关的最后一步是自己完成的。
+        //    · 到顶那一刻：手里的石块（如果有）化成云散掉，云口的石块和预告收回去，金铃 + 云口发金光，送出金柱头（不算用块数）；
+        //    · 只能拿金柱头；它掉了（掉块照常扣火）过 1.2 秒再送一枚；塔塌到柱头以下 0.4 秒 → 收回金柱头、恢复正常出块。
+        public bool Crowning { get; private set; }
+        public PlayFeedback Feedback { get; private set; }
+        public Piece Crown { get; private set; }
+        float crownBelow, crownLostT; bool crownGuided;
+        static Material crownMat;
+        public System.Action onCrownSpawned;
+
+        void BeginCrown()
+        {
+            Crowning = true; crownBelow = 0f; crownLostT = 0f; crownGuided = false;
+            if (grabber) grabber.ReleaseAll();
+            spawner.ClearWithPuff();
+            SpawnCrown();
+            Debug.Log("[SW] 到顶：送出金柱头（封顶）");
+        }
+
+        void SpawnCrown()
+        {
+            crownGuided = false;
+            Crown = Piece.Create(Shape.Capital, Mat.Brass, spawner.transform);
+            Crown.name = "金柱头_封顶";
+            if (!crownMat)
+            {
+                crownMat = new Material(UIKit.Gold) { name = "SW_CrownGold" };
+                crownMat.EnableKeyword("_EMISSION"); crownMat.SetColor("_EmissionColor", new Color(0.55f, 0.32f, 0.08f));
+                crownMat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+            if (Crown.view) Crown.view.sharedMaterial = crownMat;
+            spawner.SetCurrent(Crown);
+            Sfx.Play("rune_ready", spawner.mouth ? spawner.mouth.position : tower.Center, 0.9f);
+            onCrownSpawned?.Invoke();
+        }
+
+        System.Collections.IEnumerator GuideCrown(Piece c)
+        {
+            tower.FreezeTop(3);
+            // 塔上最高的那块（不含金柱头自己）的顶面中心
+            Piece topP = null; float ty = -9f;
+            foreach (var q in tower.pieces) if (q && q != c && q.state is PieceState.Placed or PieceState.Frozen && q.WorldBounds().max.y > ty) { ty = q.WorldBounds().max.y; topP = q; }
+            if (!topP || !c || !c.rb) { crownGuided = false; yield break; }
+            var tb = topP.WorldBounds();
+            // 朝向：只保留绕竖轴最近的直角（柱头正立）
+            var rot = Quaternion.Euler(0, c.transform.eulerAngles.y, 0); rot = tower.Frame * Quaternion.Euler(0, Mathf.Round((Quaternion.Inverse(tower.Frame) * rot).eulerAngles.y / 90f) * 90f, 0);
+            var half = rot * (c.def.size * (Grid.U * 0.5f));
+            var want = new Vector3(tb.center.x, ty + 0.12f, tb.center.z) - half;
+            Vector3 land;
+            if (ShapeQuery.Cast(c, want, rot, Vector3.down, 0.3f, Layers.PieceMask, out float dd)) land = want + Vector3.down * (dd - 0.002f);
+            else land = new Vector3(want.x, ty + 0.002f, want.z);
+            c.rb.isKinematic = true; c.rb.linearVelocity = Vector3.zero; c.rb.angularVelocity = Vector3.zero;
+            var p0 = c.transform.position; var r0 = c.transform.rotation;
+            Sfx.Play("rune_ready", c.Center, 0.6f, 1.2f);
+            for (float t = 0; t < 1f; t += Time.deltaTime / 0.8f)
+            {
+                if (!c) yield break;
+                float e = t * t * (3f - 2f * t);
+                var pos = Vector3.Lerp(p0, land, e) + Vector3.up * (0.05f * Mathf.Sin(e * Mathf.PI));
+                c.transform.SetPositionAndRotation(pos, Quaternion.Slerp(r0, rot, e)); c.rb.position = pos; c.rb.rotation = c.transform.rotation;
+                yield return null;
+            }
+            if (!c) yield break;
+            c.transform.SetPositionAndRotation(land, rot); c.rb.position = land; c.rb.rotation = rot;
+            c.rb.isKinematic = false; c.state = PieceState.Placed;
+            tower.FreezeTop(1);
+            Sfx.Play("hit_gold", c.Center, 0.7f, 0.9f);
+            Debug.Log("[SW] 金柱头落到塔顶");
+        }
+
+        void CrownUpdate()
+        {
+            // 塔塌到柱头以下：收回金柱头，恢复正常
+            crownBelow = Progress < 0.97f ? crownBelow + Time.deltaTime : 0f;
+            if (crownBelow > 0.4f && (!Crown || Crown.state is PieceState.Waiting or PieceState.Hover or PieceState.Held or PieceState.Fallen or PieceState.Loose))
+            {
+                Crowning = false;
+                if (Crown && Crown.state is PieceState.Waiting or PieceState.Hover) { spawner.PuffAt(Crown.Center); Destroy(Crown.gameObject); }
+                if (spawner.current == Crown) spawner.current = null;
+                Crown = null; Debug.Log("[SW] 塔塌到柱头以下：收回金柱头"); return;
+            }
+            // 金柱头掉了：过 1.2 秒再送一枚
+            if (!Crown || Crown.state is PieceState.Loose or PieceState.Fallen)
+            {
+                crownLostT += Time.deltaTime;
+                if (crownLostT > 1.2f) { crownLostT = 0f; SpawnCrown(); }
+                return;
+            }
+            // 12-12 扫关发现：宽而重的金柱头放到晃着的塔尖上常常滑落、还把上面一截塔带倒，放在塔侧低处又不算 → 封顶成了整关最难的一步。
+            //   改成仪式：在井口上方一松手，先把塔顶 3 块冻住，金柱头沿弧线飘到塔最高点正中、轻轻落下并冻住
+            if (!crownGuided && Crown.state == PieceState.Falling && tower.OverWell(Crown.Center)) { crownGuided = true; StartCoroutine(GuideCrown(Crown)); }
+            // 放稳在塔顶 → 开始稳住倒计时
+            if (Crown.state is PieceState.Placed or PieceState.Frozen && Crown.WorldBounds().max.y >= tower.TopY - 0.01f && Progress >= 1f)
+            { hold = 0; belowT = 0; SetState(GameState.Holding); }
         }
 
         AudioSource holdSnd; float belowT;
@@ -440,7 +540,8 @@ namespace Skywright
             {
                 if (LivesLeft <= 0) { Lose(); return; }
                 if (Endless) EndlessUpdate();
-                else if (Progress >= 1f) { hold = 0; belowT = 0; SetState(GameState.Holding); }
+                else if (Crowning) CrownUpdate();
+                else if (Progress >= 1f) BeginCrown();
                 else if (spawner.OutOfPieces && !spawner.current && tower.Settled) Lose();
             }
             else if (state == GameState.Holding)
@@ -456,8 +557,8 @@ namespace Skywright
                     if (hold >= G.holdSeconds) StartCoroutine(Win());
                 }
             }
-            if (grabber) grabber.locked = state != GameState.Playing;
-            if (spawner) spawner.paused = state == GameState.Holding;
+            if (grabber) { grabber.locked = state != GameState.Playing; grabber.onlyPiece = Crowning && state == GameState.Playing ? Crown : null; }
+            if (spawner) spawner.paused = state == GameState.Holding || Crowning;
         }
 
         bool TowerCalm()

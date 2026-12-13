@@ -35,8 +35,33 @@ namespace Skywright
             }
         }
 
+        // ── 封顶提示（12-12）：到顶、金柱头送出来的时候，井口后方升起名牌“封顶 / 把金色柱头放到塔顶”，放稳后收起（接着是 Ⅲ Ⅱ Ⅰ 倒计时）──
+        Transform crownRoot; float crownShow;
+        void CrownUpdate()
+        {
+            bool on = game.Crowning && game.state == GameState.Playing;
+            if (on && !crownRoot)
+            {
+                crownRoot = new GameObject("CrownPlate").transform; crownRoot.SetParent(root, false); crownShow = 0f;
+                var pp = P(0f, 0.685f, 0.27f);
+                var plate = StoneUI.Stone(crownRoot, "Plate", "ui_plate", pp, FaceYaw(pp, 0f, -6f), 1.25f);
+                if (plate)
+                {
+                    var t1 = UIKit.Carved(plate.transform, "封顶", StoneUI.OnFace(plate, 0.29f, 0.145f, 0.046f, 0.0006f), 0.022f, 0.27f); t1.color = UIKit.InkAccent; t1.Apply();
+                    UIKit.Carved(plate.transform, "把金色柱头放到塔顶", StoneUI.OnFace(plate, 0.29f, 0.145f, 0.017f, 0.0006f), 0.0150f, 0.27f);
+                }
+            }
+            if (!crownRoot) return;
+            crownShow = Mathf.MoveTowards(crownShow, on ? 1f : 0f, Time.unscaledDeltaTime / 0.5f);
+            float e = crownShow * crownShow * (3f - 2f * crownShow);
+            crownRoot.localPosition = Vector3.down * 0.10f * (1f - e); crownRoot.localScale = Vector3.one * Mathf.Max(0.001f, e);
+            if (!on && crownShow <= 0f) { Destroy(crownRoot.gameObject); crownRoot = null; }
+        }
+        public bool CrownShowing => crownRoot;
+
         void HoldUpdate()
         {
+            CrownUpdate();
             bool on = game.state == GameState.Holding;
             if (on && !holdRoot) { BuildHold(); holdDelay = tutorial && tutorial.Running ? 0.3f : 0f; }   // 第 1 关：等教学碑缩完再升起（同一个位置，不重叠）
             if (!holdRoot) return;

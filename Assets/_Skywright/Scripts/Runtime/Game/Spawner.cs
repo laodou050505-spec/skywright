@@ -96,6 +96,40 @@ namespace Skywright
             foreach (var c in preview.GetComponentsInChildren<Collider>()) c.enabled = false;
         }
 
+        /// <summary>封顶：把指定石块放进云口当“当前块”（金柱头）；预告块收回</summary>
+        public void SetCurrent(Piece p)
+        {
+            if (preview) { PuffAt(preview.Center); Destroy(preview.gameObject); preview = null; }
+            current = p; p.transform.rotation = tower.Frame; p.transform.localScale = Vector3.one;
+            p.SetFree(PieceState.Waiting);
+            foreach (var c in p.GetComponentsInChildren<Collider>()) c.enabled = true;
+            onSpawn?.Invoke(p);
+        }
+        /// <summary>收回云口的石块和预告（化成一团云散掉，不是凭空消失）；手里拿着的已由 Grabber.ReleaseAll 变成悬停</summary>
+        public void ClearWithPuff()
+        {
+            foreach (var p in new[] { current, preview }) if (p && p.state is PieceState.Waiting or PieceState.Hover) { PuffAt(p.Center); Destroy(p.gameObject); }
+            foreach (var p in FindObjectsByType<Piece>(FindObjectsSortMode.None)) if (p && p.state == PieceState.Hover && p.transform.parent == transform) { PuffAt(p.Center); Destroy(p.gameObject); }
+            current = null; preview = null;
+        }
+        /// <summary>一小团白云散开（石块收回去时）</summary>
+        public void PuffAt(Vector3 at)
+        {
+            var A = PropArt.I; if (!A) return;
+            var go = new GameObject("Puff"); go.transform.position = at;
+            var ps = go.AddComponent<ParticleSystem>(); ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var m = ps.main; m.loop = false; m.duration = 0.2f; m.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.9f); m.startSpeed = new ParticleSystem.MinMaxCurve(0.03f, 0.09f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.06f); m.simulationSpace = ParticleSystemSimulationSpace.World; m.maxParticles = 16; m.stopAction = ParticleSystemStopAction.Destroy;
+            var e = ps.emission; e.rateOverTime = 0; e.SetBursts(new[] { new ParticleSystem.Burst(0f, 12) });
+            var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = 0.03f;
+            var col = ps.colorOverLifetime; col.enabled = true; var gr = new Gradient(); gr.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) }, new[] { new GradientAlphaKey(0.8f, 0), new GradientAlphaKey(0, 1) }); col.color = gr;
+            var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0.6f, 1, 1.6f));
+            var r = go.GetComponent<ParticleSystemRenderer>(); r.sharedMaterial = A.Cloud(A.cloudWisps ? A.cloudWisps : A.dustAtlas ? A.dustAtlas : A.mist, new Color(1f, 1f, 1f, 0.6f), 0.1f); r.renderMode = ParticleSystemRenderMode.Billboard;
+            if (A.cloudWisps) Scenery.CloudSheet(ps, 2, 0, 3);
+            ps.Play();
+            Sfx.Play("release", at, 0.25f, 1.3f);
+        }
+
         /// <summary>善咒·换块：云口当前这块（没拿在手里的）化成云散掉，换成预告的下一块</summary>
         public bool SwapCurrent()
         {

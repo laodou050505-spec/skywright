@@ -32,6 +32,7 @@ namespace Skywright
         readonly System.Collections.Generic.List<Rigidbody> chunks = new();
         GameState last; int lastLevel = -1;
         Vector3 C;   // 洞中心（天花板平面上）
+        HeavenLayers heaven;
 
         public static float Edge(float a) => 1f + 0.09f * Mathf.Sin(5f * a + 1.3f) + 0.05f * Mathf.Sin(11f * a + 0.4f) + 0.02f * Mathf.Sin(23f * a + 2.1f) + 0.008f * Mathf.Sin(41f * a + 0.7f);
 
@@ -55,6 +56,15 @@ namespace Skywright
             var pm = new Material(Shader.Find("Universal Render Pipeline/Lit")); pm.SetColor("_BaseColor", new Color(0.86f, 0.83f, 0.78f)); pm.SetFloat("_Smoothness", 0.1f);
             var pr = plaster.gameObject.AddComponent<MeshRenderer>(); pr.sharedMaterial = pm; pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             plaster.gameObject.SetActive(false);
+            // 12-12 斜顶（真实天花板有坡度）：断面换成屋顶的分层截面（灰泥 / 木椽 / 望板 / 陶瓦 + 折断的椽头），破顶时瓦片顺坡滑下来
+            sloped = !g.VirtualCeilingOn && Quaternion.Angle(g.CeilingTilt, Quaternion.identity) > 4f;
+            if (sloped)
+            {
+                var dw = Vector3.ProjectOnPlane(Vector3.down, root.up).normalized;
+                slopeDownL = root.InverseTransformDirection(dw); slopeDownL.y = 0; slopeDownL.Normalize();
+                plaster.GetComponent<MeshFilter>().sharedMesh = RoofSection.Mesh(R, slopeDownL, 200);
+                pr.sharedMaterials = RoofSection.Mats(pm);
+            }
             // 天光：从洞口斜照到桌面的光柱
             shaftMat = A.Glow(A.beam, Color.clear, 1f); shaftMat.SetFloat("_Facing", 2f);
             var sh = new GameObject("LightShaft"); sh.transform.SetParent(root, false); shaftT = sh.transform;
@@ -136,6 +146,9 @@ namespace Skywright
             columnMat = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "SW_Column" }; columnMat.SetColor("_BaseColor", new Color(0.92f, 0.89f, 0.83f)); columnMat.SetFloat("_Smoothness", 0.5f);
             if (A.marbleTile) { columnMat.SetTexture("_BaseMap", A.marbleTile); columnMat.SetTexture("_BumpMap", A.marbleTileN); columnMat.EnableKeyword("_NORMALMAP"); columnMat.SetFloat("_BumpScale", 0.6f); }
             g.tower.onBurstRise += OnRise;
+            // 12-12 洞里的天庭：真有纵深的几层（云 / 浮空神殿 / 太阳光柱 / 金色微粒），开洞时按玩家眼睛摆
+            heaven = HeavenLayers.Build(transform, "Heaven", C, holeRadius, 3);
+            heaven.gameObject.SetActive(false);
             ApplyChapterSky();
         }
 
@@ -196,7 +209,7 @@ namespace Skywright
             }
         }
 
-        void SpawnChunk(Material m, Vector3 pos, Vector3 vel, Vector3 size)
+        Rigidbody SpawnChunk(Material m, Vector3 pos, Vector3 vel, Vector3 size)
         {
             // 11-27 用户：落下的碎块不能是简单几何体 → 程序生成的不规则碎石（CoverArt.rubble），没有时才退回立方体
             var art = CoverArt.I; GameObject g;
@@ -221,6 +234,96 @@ namespace Skywright
             rb.interpolation = RigidbodyInterpolation.Interpolate; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             g.GetComponent<Collider>().sharedMaterial = new PhysicsMaterial { bounciness = 0.15f, dynamicFriction = 0.7f, staticFriction = 0.8f };
             chunks.Add(rb);
+            return rb;
+        }
+
+        // ── 12-12 斜顶塌落：瓦片 / 碎砖从高坡那侧的截面里顺坡滑出来、翻下洞口；低坡那侧的洞沿挂着两片瓦，晃一会儿才掉 ──
+        bool sloped; Vector3 slopeDownL;
+        void RoofCollapse(float a0)
+        {
+            float aDown = Mathf.Atan2(slopeDownL.z, slopeDownL.x);
+            // 低坡挂瓦：取最靠下坡方向、又在远离玩家半边里的位置
+            float ah = a0 + Mathf.Clamp(Mathf.DeltaAngle(a0 * Mathf.Rad2Deg, aDown * Mathf.Rad2Deg) * Mathf.Deg2Rad, -0.95f, 0.95f);
+            StartCoroutine(RoofPiece(ah - 0.16f, 0.5f, 0f, Random.Range(1.0f, 1.3f), 0));
+            StartCoroutine(RoofPiece(ah + 0.18f, 0.6f, 0f, Random.Range(1.4f, 1.8f), 0));
+            for (int i = 0; i < 10; i++)
+            {
+                float a = a0 + Random.Range(-1.1f, 1.1f);
+                var outL = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                bool lowSide = Vector3.Dot(outL, slopeDownL) > 0.25f;
+                int kind = i % 3 == 2 ? 1 : 0;
+                StartCoroutine(RoofPiece(a, 0.32f + i * 0.09f + Random.value * 0.08f, lowSide ? 0f : Random.Range(0.07f, 0.17f), lowSide ? Random.Range(0.15f, 0.45f) : 0f, kind));
+            }
+            // 椽子的木刺 / 木屑：一开口就掉
+            for (int i = 0; i < 5; i++)
+            {
+                float a = a0 + Random.Range(-1.1f, 1.1f), r = holeRadius * Edge(a) * Random.Range(0.85f, 1.0f);
+                var p = root.TransformPoint(new Vector3(Mathf.Cos(a) * r, 0.04f, Mathf.Sin(a) * r));
+                SpawnChunk(RoofSection.Timber, p, Vector3.down * Random.Range(0.1f, 0.3f), new Vector3(Random.Range(0.004f, 0.008f), Random.Range(0.004f, 0.007f), Random.Range(0.035f, 0.07f)));
+            }
+        }
+
+        /// <summary>kind 0 = 筒瓦，1 = 碎砖。slide &gt; 0：从截面里顺坡滑出 slide 米再翻落；hang &gt; 0：卡在洞沿、往洞里探着晃 hang 秒再掉</summary>
+        System.Collections.IEnumerator RoofPiece(float a, float delay, float slide, float hang, int kind)
+        {
+            yield return new WaitForSeconds(delay);
+            if (!broken || !root) yield break;
+            float sc = plaster ? Mathf.Max(0.3f, plaster.localScale.x) : 1f;
+            var outL = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); float rr = holeRadius * Edge(a) * sc;
+            var dW = root.TransformDirection(slopeDownL);
+            var inW = root.TransformDirection(-outL);
+            bool hangs = hang > 0f;
+            var pL = hangs ? outL * (rr - 0.028f) + Vector3.up * 0.105f : outL * (rr + 0.05f) + Vector3.up * (kind == 1 ? 0.075f : 0.106f);
+            var pos = root.TransformPoint(pL);
+            var lookDir = hangs ? Vector3.ProjectOnPlane(inW, root.up).normalized : dW;
+            var rot = Quaternion.LookRotation(lookDir, root.up);
+            Rigidbody rb;
+            if (kind == 0)
+            {
+                var g = new GameObject("RoofTile"); g.layer = Layers.Loose; g.transform.SetParent(transform, true); g.transform.SetPositionAndRotation(pos, rot);
+                g.AddComponent<MeshFilter>().sharedMesh = RoofSection.TileMesh();
+                g.AddComponent<MeshRenderer>().sharedMaterial = RoofSection.Tile;
+                var mc = g.AddComponent<MeshCollider>(); mc.sharedMesh = RoofSection.TileMesh(); mc.convex = true;
+                mc.sharedMaterial = new PhysicsMaterial { bounciness = 0.2f, dynamicFriction = 0.6f, staticFriction = 0.7f };
+                rb = g.AddComponent<Rigidbody>(); rb.mass = 0.05f; rb.interpolation = RigidbodyInterpolation.Interpolate;
+                chunks.Add(rb);
+            }
+            else
+            {
+                rb = SpawnChunk(RoofSection.Tile, pos, Vector3.zero, new Vector3(Random.Range(0.03f, 0.045f), Random.Range(0.016f, 0.022f), Random.Range(0.025f, 0.035f)));
+                rb.transform.rotation = rot;
+            }
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative; rb.isKinematic = true;
+            float tilt = Vector3.Angle(root.up, Vector3.up) * Mathf.Deg2Rad;
+            float acc = Mathf.Max(1.2f, 9.8f * Mathf.Sin(tilt) * 0.55f), s = 0f, v = 0f;
+            // 滑：沿坡面加速（从截面里钻出来，越过洞沿）
+            while (s < slide)
+            {
+                if (!rb) yield break;
+                float dt = Time.deltaTime; v += acc * dt; s = Mathf.Min(slide, s + v * dt);
+                rb.transform.position = pos + dW * s + root.up * (0.0015f * Mathf.Sin(s * 90f));
+                yield return null;
+            }
+            if (slide > 0f) Sfx.Play("release", rb.transform.position, 0.18f, 1.5f);
+            // 挂：往洞里那头一点点往下栽、来回晃，越晃越大，然后掉
+            var axis = Vector3.Cross(lookDir, -root.up).normalized;
+            if (hangs)
+            {
+                var r0 = rb.transform.rotation; var p0 = rb.transform.position;
+                Sfx.Play("tower_creak", p0, 0.25f, 1.5f);
+                for (float h = 0; h < hang; h += Time.deltaTime)
+                {
+                    if (!rb) yield break;
+                    float k = h / hang, ang = 22f * k * k + 5f * Mathf.Sin(h * 11f) * (0.4f + k);
+                    rb.transform.rotation = Quaternion.AngleAxis(ang, axis) * r0;
+                    rb.transform.position = p0 + lookDir * 0.012f * k - root.up * 0.006f * k;
+                    yield return null;
+                }
+                v = 0.15f;
+            }
+            if (!rb) yield break;
+            rb.isKinematic = false; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            rb.linearVelocity = lookDir * v + Vector3.down * 0.15f; rb.angularVelocity = axis * Random.Range(3f, 7f) + Random.insideUnitSphere * 2f;
         }
 
         System.Collections.IEnumerator SkyOpenSound() { yield return new WaitForSeconds(0.5f); Sfx.Play2D("sky_open", 0.85f); }
@@ -302,10 +405,11 @@ namespace Skywright
         /// <summary>结局（第 12 关登顶后）：洞里的星夜先暗下去 → 换成金色穹顶油画慢慢亮起 = 天亮了；天光换成暖金</summary>
         public System.Collections.IEnumerator EndingDawn()
         {
-            var dome = CoverArt.I ? CoverArt.I.domePainting : null; if (!dome) yield break;
+            // 12-12：不再换成贴在近处半球上的穹顶油画（像一张图）→ 天色暗下去再亮成晨光全景，天庭各层（云 / 神殿 / 光柱）一起转成金色天光
             float e0 = skyMat.GetFloat("_Exposure");
             for (float k = 0; k < 1; k += Time.deltaTime / 1.4f) { skyMat.SetFloat("_Exposure", e0 * (1 - k * k)); yield return null; }
-            skyMat.SetTexture("_Dome", dome); skyMat.SetFloat("_UseDome", 1f); skyMat.SetFloat("_DomeR", 1.6f);
+            skyMat.SetTexture("_Sky", A.skyDawn); skyMat.SetFloat("_UseDome", 0f);
+            if (heaven) heaven.SetChapter(3);
             shaftTint = new Color(1.45f, 1.12f, 0.70f);
             for (float k = 0; k < 1; k += Time.deltaTime / 2.6f) { skyMat.SetFloat("_Exposure", 1.15f * Mathf.SmoothStep(0, 1, k)); yield return null; }
             skyMat.SetFloat("_Exposure", 1.15f);
@@ -326,6 +430,7 @@ namespace Skywright
             else { ca = new Color(0.86f, 0.9f, 1f); cb = new Color(0.72f, 0.78f, 0.95f); }
             var cm = clouds.main; cm.startColor = new ParticleSystem.MinMaxGradient(ca, cb);
             if (Scenery.I) Scenery.I.TintClouds(ca, cb);
+            if (heaven) heaven.SetChapter(ch);
         }
         Color shaftTint = Color.white;
 
@@ -420,6 +525,7 @@ namespace Skywright
             pre = Mathf.MoveTowards(pre, !broken && st is GameState.Playing or GameState.Holding ? Mathf.Clamp01((prog - 0.7f) / 0.3f) : 0f, dt);
             crackMat.SetFloat("_Pre", pre);
             bool show = eo > 0.02f;
+            if (heaven && heaven.gameObject.activeSelf != (show || broken)) heaven.gameObject.SetActive(show || broken);
             if (plaster.gameObject.activeSelf != show) plaster.gameObject.SetActive(show);
             if (show) plaster.localScale = new Vector3(eo * holeScale, 1, eo * holeScale);
             if (!Mathf.Approximately(appliedScale, holeScale))
@@ -442,22 +548,38 @@ namespace Skywright
             }
         }
 
+#if UNITY_EDITOR
+        // 编辑器自检：不打关直接破顶（看斜顶截面 / 瓦片滑落）
+        public void DebugBreak() { if (!broken) Break(); }
+#endif
         void Break()
         {
             broken = true; heat = 1f;
             dust.Play();
+            if (heaven) { heaven.gameObject.SetActive(true); var cam = Camera.main; heaven.Place(cam ? cam.transform.position : game.head.transform.position); }
             Sfx.Play("ceiling_crack", C, 0.9f);
             StartCoroutine(SkyOpenSound());
             // 碎块只从洞口远离玩家的那半边落下、往外飘（不砸到玩家头顶，不吓人）
-            var away = C - new Vector3(game.standPoint.x, C.y, game.standPoint.z); away.y = 0; float a0 = Mathf.Atan2(away.z, away.x);
-            for (int i = 0; i < 16; i++)
+            // 12-12：角度在洞口本地坐标（斜顶时 root 是斜的）里取，落点也换回世界坐标，免得斜顶时碎块出生在屋面上下几十厘米
+            var away = C - new Vector3(game.standPoint.x, C.y, game.standPoint.z); away.y = 0; away = root.InverseTransformDirection(away); float a0 = Mathf.Atan2(away.z, away.x);
+            if (sloped) RoofCollapse(a0);
+            // 平顶：灰泥碎块，另有三块大一点的板块（看得出是“天花板裂下来一片”）
+            for (int i = 0; i < (sloped ? 6 : 16); i++)
             {
                 float a = a0 + Random.Range(-1.1f, 1.1f), r = holeRadius * Edge(a) * Random.Range(0.6f, 1.0f);
                 var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
-                SpawnChunk(chunkPlaster, C + dir * r + Vector3.down * 0.03f, dir * Random.Range(0.05f, 0.25f) + Vector3.down * Random.Range(0.1f, 0.4f),
+                SpawnChunk(chunkPlaster, root.TransformPoint(dir * r) + Vector3.down * 0.03f, root.TransformDirection(dir) * Random.Range(0.05f, 0.25f) + Vector3.down * Random.Range(0.1f, 0.4f),
                            new Vector3(Random.Range(0.015f, 0.05f), Random.Range(0.006f, 0.014f), Random.Range(0.015f, 0.045f)));
             }
-            Debug.Log("[SW] 破顶");
+            if (!sloped)
+                for (int i = 0; i < 3; i++)
+                {
+                    float a = a0 + Random.Range(-0.8f, 0.8f), r = holeRadius * Edge(a) * Random.Range(0.75f, 0.95f);
+                    var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                    SpawnChunk(chunkPlaster, root.TransformPoint(dir * r) + Vector3.down * 0.04f, root.TransformDirection(dir) * Random.Range(0.03f, 0.12f) + Vector3.down * Random.Range(0.05f, 0.2f),
+                               new Vector3(Random.Range(0.06f, 0.09f), Random.Range(0.012f, 0.018f), Random.Range(0.05f, 0.08f)));
+                }
+            Debug.Log(sloped ? "[SW] 破顶（斜屋顶：瓦片顺坡滑落）" : "[SW] 破顶");
         }
     }
 }

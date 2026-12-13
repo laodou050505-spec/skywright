@@ -26,7 +26,31 @@ namespace Skywright
         public static int Cleared { get => PlayerPrefs.GetInt("sw_cleared", 0); set { PlayerPrefs.SetInt("sw_cleared", Mathf.Max(Cleared, value)); PlayerPrefs.Save(); } }
         public bool InEndless { get; private set; }
         public int endlessStage, endlessScore, endlessFallen;
-        LocText scoreText, bestText;
+        LocText scoreText, bestText, usedText;
+        readonly Transform[] hudSuns = new Transform[3]; readonly int[] hudSunState = { -1, -1, -1 }; readonly float[] hudSunPop = new float[3];
+        int hudUsed = -1, hudPar = -1;
+        /// <summary>12-12 局内三颗太阳：0 = 还能拿（白大理石）、1 = 已经拿到（金）、2 = 这局拿不到了（暗）。状态变了就弹一下 + 一声</summary>
+        void StarSteleUpdate()
+        {
+            if (InEndless || !hudSuns[0] || !hud.gameObject.activeInHierarchy || game.Level == null) return;
+            bool won = game.state is GameState.Holding or GameState.Burst or GameState.Won;   // 金柱头放稳才算登顶（封顶中途掉了会取消）
+            int used = game.spawner.spawned - (game.spawner.current && game.spawner.current.state is PieceState.Waiting ? 1 : 0), par = game.Level.Par;
+            int[] want = { won ? 1 : 0, game.tower.fallenCount > 0 ? 2 : won ? 1 : 0, used > par ? 2 : won ? 1 : 0 };
+            int[] semi = { 0, 4, 7 };
+            for (int k = 0; k < 3; k++)
+            {
+                if (hudSunState[k] != want[k])
+                {
+                    bool first = hudSunState[k] < 0; hudSunState[k] = want[k];
+                    hudSuns[k].GetComponent<Renderer>().sharedMaterial = want[k] == 1 ? UIKit.Gold : want[k] == 2 ? UIKit.MarbleDim : UIKit.Marble;
+                    if (!first) { hudSunPop[k] = 1f; if (want[k] == 1) Sfx.Play("hit_gold", hudSuns[k].position, 0.4f, 0.8f * Mathf.Pow(2f, semi[k] / 12f)); else if (want[k] == 2) Sfx.Play("release", hudSuns[k].position, 0.35f, 0.6f); }
+                }
+                hudSunPop[k] = Mathf.MoveTowards(hudSunPop[k], 0f, Time.deltaTime / 0.35f);
+                float pk = hudSunPop[k] > 0 ? Mathf.Sin((1f - hudSunPop[k]) * Mathf.PI) : 0f;
+                hudSuns[k].localScale = Vector3.one * (want[k] == 2 ? 0.85f - 0.2f * pk : 1f + 0.35f * pk);
+            }
+            if (usedText && (used != hudUsed || par != hudPar)) { hudUsed = used; hudPar = par; usedText.Set("用块 {0} / {1}", used, par); usedText.color = used > par ? UIKit.InkAccent : UIKit.Ink; usedText.Apply(); }
+        }
         CoverStone pauseStone; Tutorial tutorial; IntroHints intro;
         public bool TutorialRunning => tutorial && tutorial.Running;
         Vector3 pauseHome; float pauseShow;
@@ -399,6 +423,20 @@ namespace Skywright
                 bestText = UIKit.Carved(sc.transform, "最高", StoneUI.OnFace(sc, 0.23f, 0.115f, 0.062f, 0.0006f), 0.017f, 0.2f);
                 sc.gameObject.SetActive(false);
             }
+            // 12-12 闯关的三颗金太阳碑（和无尽计分碑同一位置，二选一）：边搭边看得到这局还能拿几颗——
+            //   ① 登顶（封顶时变金）② 不掉块（掉了就暗下去）③ 用块不超标准（超了暗下去），下面刻“用块 n / 标准”
+            var stp = P(-0.36f, 0.0f, -0.1f);
+            var ss = StoneUI.Stone(hud, "StarStele", "ui_tablet", stp, FaceYaw(stp, 10f, -10f), 0.78f);   // 离眼约 0.95 m：字要 ≥ 1.1°
+            if (ss)
+            {
+                for (int k = 0; k < 3; k++)
+                {
+                    var s = UIKit.Sun(ss.transform, "Sun" + k, StoneUI.OnFace(ss, 0.23f, 0.06f + k * 0.055f, 0.118f, 0.003f), 0.022f, 0.005f, UIKit.Marble);
+                    if (s) { s.transform.localRotation = Quaternion.Euler(0, 180f, 0); hudSuns[k] = s.transform; }
+                }
+                usedText = UIKit.Carved(ss.transform, "用块 {0} / {1}", StoneUI.OnFace(ss, 0.23f, 0.115f, 0.058f, 0.0006f), 0.028f, 0.21f);
+                ss.gameObject.SetActive(false);
+            }
             // 两句跟随提示（11-26 晚：原来是空中的平面字 → 刻在小名牌上，有实物载体；出现 / 消失缓缓缩放，不瞬间切换）
             handHintT = new GameObject("HandHint").transform; handHintT.SetParent(root, false);
             handHint = HintPlate(handHintT, "把手抬到眼前", 0.017f); handHintT.gameObject.SetActive(false);
@@ -440,6 +478,7 @@ namespace Skywright
             if (footprints) footprints.gameObject.SetActive(false);
             hud.gameObject.SetActive(true);
             hud.Find("ScoreStele").gameObject.SetActive(InEndless);
+            { var st = hud.Find("StarStele"); if (st) st.gameObject.SetActive(!InEndless); hudSunState[0] = hudSunState[1] = hudSunState[2] = -1; }
             resultTimer = -1;
             // 第 1 关 = 教学关：边玩边学（提示碑立在井口正后方、比桌面高 58 cm 的空中，玩家平视往下约 14°）
             bool hadTut = tutorial; if (tutorial) tutorial.Stop();
@@ -469,7 +508,7 @@ namespace Skywright
             if (!game) return;
             float dt = Time.deltaTime;
             PauseStoneUpdate();
-            HoldUpdate();
+            HoldUpdate(); StarSteleUpdate();
             if (resultTimer > 0 && (resultTimer -= dt) <= 0) ShowResult();
             EndlessUpdate();
             // 手跟丢超过 2.5 秒：在视野下方浮出提示（规范第 4 条）

@@ -23,6 +23,10 @@ namespace Skywright
         public readonly List<Piece> pieces = new();   // 塔上的块（下落中 / 放稳 / 冻结）
         public int fallenCount;
         public System.Action<Piece> onFallen;
+        /// <summary>石块第一次放稳（Falling → Placed）：判“放得准”用</summary>
+        public System.Action<Piece> onSettled;
+        /// <summary>这一帧往井里沉了多少（米 / 秒），布景据此做“井在吞塔”的提示</summary>
+        public float SinkRate { get; private set; }
         public bool Settled { get; private set; }
         float settledFor;
         GameTuning G => GameTuning.I;
@@ -93,10 +97,13 @@ namespace Skywright
         }
 
         float lastFall = -10f;
+        public System.Func<Piece, bool> noPenalty;
         /// <summary>掉块扣命：4 秒内接连掉下去的算同一次倒塌，只扣一盏火（一次意外不至于直接结束）</summary>
         void OnPieceFallen(Piece p)
         {
             pieces.Remove(p);
+            // 12-12：封顶的金柱头掉了不扣命（过一会儿重新送）
+            if (noPenalty != null && noPenalty(p)) { Debug.Log("[SW] 金柱头掉了：不扣命"); return; }
             bool sameCollapse = Time.time - lastFall < 4f;   // 11-27：2 → 4 秒（一阵塌落里接连掉的块只扣一盏火）
             lastFall = Time.time;
             if (sameCollapse) { Debug.Log("[SW] 同一次倒塌，不重复扣命"); return; }
@@ -194,7 +201,7 @@ namespace Skywright
                 // 放稳判定
                 bool slow = p.rb.linearVelocity.magnitude < G.settleSpeed && p.rb.angularVelocity.magnitude < 0.4f;
                 p.settledFor = slow ? p.settledFor + dt : 0f;
-                if (p.state == PieceState.Falling && p.settledFor > G.settleTime) p.state = PieceState.Placed;
+                if (p.state == PieceState.Falling && p.settledFor > G.settleTime) { p.state = PieceState.Placed; if (!p.judged) { p.judged = true; onSettled?.Invoke(p); } }
                 if (p.state == PieceState.Placed && p.settledFor < 0.05f && p.rb.linearVelocity.magnitude > 0.15f) p.state = PieceState.Falling;
                 if (p.state != PieceState.Placed || p.settledFor < G.settleTime) allSettled = false;
             }
@@ -274,6 +281,7 @@ namespace Skywright
 
         void Sink(float dt)
         {
+            SinkRate = 0f;
             float over = TopY - topTarget;
             if (over <= 0.002f) return;
             // 有会动的块底部已经贴近桌面：先等它放稳冻结再沉（保证会动的块永远在桌面以上）
@@ -293,7 +301,7 @@ namespace Skywright
             foreach (var p in pieces)
                 if (p && p.rb && !p.rb.isKinematic && p.state is PieceState.Falling or PieceState.Placed)
                     p.rb.position += Vector3.down * d;
-            sunk += d;
+            sunk += d; SinkRate = d / Mathf.Max(1e-4f, dt);
         }
 
         // ── 胜利爆发（白模版：整座塔连同井里的部分冲上去；正式演出在 D4 做）──
