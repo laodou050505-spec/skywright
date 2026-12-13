@@ -87,6 +87,14 @@ namespace Skywright.EditorTools
 
         [MenuItem("Skywright/Build APK")]
         public static void BuildApkMenu() => Debug.Log(BuildApk());
+        /// <summary>无窗口打包（12-13）：-batchmode 启动时是空场景，环境光等场景设置读的是空场景 → 头显自查误报“环境光用天空盒”。先打开游戏场景再打包；结果也写进 ResultFile</summary>
+        public static void BuildApkBatch()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(ProjectSetup.ScenePath);
+            string msg; try { msg = BuildApk(); } catch (Exception e) { msg = "Failed 异常 " + e.Message; }
+            File.AppendAllText(ResultFile, DateTime.Now.ToString("HH:mm:ss ") + msg + "\n");
+            Debug.Log("[筑天] " + msg);
+        }
 
         public static void BuildApkLater() => EditorApplication.delayCall += () =>
         {
